@@ -8,6 +8,7 @@ import (
 
 	"github.com/goravel/framework/contracts/binding"
 	contractsfoundation "github.com/goravel/framework/contracts/foundation"
+	contractssession "github.com/goravel/framework/contracts/session"
 	"github.com/goravel/framework/errors"
 	"github.com/goravel/framework/foundation/json"
 	mocksconfig "github.com/goravel/framework/mocks/config"
@@ -28,6 +29,8 @@ func TestSessionServiceProviderRelationship(t *testing.T) {
 
 func TestSessionServiceProviderRegister(t *testing.T) {
 	provider := &ServiceProvider{}
+	originApp := registeredApp
+	t.Cleanup(func() { registeredApp = originApp })
 	app := mocksfoundation.NewApplication(t)
 
 	var callback func(contractsfoundation.Application) (any, error)
@@ -36,6 +39,7 @@ func TestSessionServiceProviderRegister(t *testing.T) {
 	}).Once()
 
 	provider.Register(app)
+	assert.Same(t, app, registeredApp)
 	assert.NotNil(t, callback)
 
 	t.Run("returns error when config facade is nil", func(t *testing.T) {
@@ -102,4 +106,77 @@ func TestSessionServiceProviderBoot(t *testing.T) {
 
 	assert.Same(t, session, SessionFacade)
 	assert.Same(t, config, ConfigFacade)
+}
+
+func TestMakeSession(t *testing.T) {
+	exported := mockssession.NewManager(t)
+	resolved := mockssession.NewManager(t)
+	resolvingApp := mocksfoundation.NewApplication(t)
+	resolvingApp.EXPECT().MakeSession().Return(resolved).Once()
+
+	tests := []struct {
+		name   string
+		facade contractssession.Manager
+		app    contractsfoundation.Application
+		want   contractssession.Manager
+	}{
+		{
+			name:   "returns the exported variable first",
+			facade: exported,
+			app:    mocksfoundation.NewApplication(t),
+			want:   exported,
+		},
+		{
+			name: "returns nil when the provider never registered",
+		},
+		{
+			name: "resolves from the application",
+			app:  resolvingApp,
+			want: resolved,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			originApp := registeredApp
+			originSessionFacade := SessionFacade
+			t.Cleanup(func() {
+				registeredApp = originApp
+				SessionFacade = originSessionFacade
+			})
+			registeredApp = tt.app
+			SessionFacade = tt.facade
+
+			assert.Equal(t, tt.want, MakeSession())
+		})
+	}
+}
+
+func TestServiceProvider_FlushState(t *testing.T) {
+	tests := []struct {
+		name   string
+		facade contractssession.Manager
+	}{
+		{
+			name:   "clears the variable",
+			facade: mockssession.NewManager(t),
+		},
+		{
+			name: "leaves a nil variable nil",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			originSessionFacade := SessionFacade
+			t.Cleanup(func() {
+				SessionFacade = originSessionFacade
+			})
+			SessionFacade = tt.facade
+
+			(&ServiceProvider{}).FlushState(mocksfoundation.NewApplication(t))
+
+			assert.Nil(t, SessionFacade)
+		})
+	}
 }

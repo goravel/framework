@@ -45,10 +45,14 @@ type JwtGuard struct {
 	refreshTtl int
 }
 
+// NewJwtGuard keeps the cache facade it resolves for the guard's own lifetime,
+// and the user provider may keep the ORM, so a caller must not keep the guard
+// across Orm.Fresh.
 func NewJwtGuard(ctx http.Context, name string, userProvider contractsauth.UserProvider) (contractsauth.GuardDriver, error) {
 	if ctx == nil {
 		return nil, errors.InvalidHttpContext.SetModule(errors.ModuleAuth)
 	}
+	cacheFacade := makeCache()
 	if cacheFacade == nil {
 		return nil, errors.CacheFacadeNotSet.SetModule(errors.ModuleAuth)
 	}

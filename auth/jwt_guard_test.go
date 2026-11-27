@@ -19,6 +19,7 @@ import (
 	mockscache "github.com/goravel/framework/mocks/cache"
 	mocksconfig "github.com/goravel/framework/mocks/config"
 	mocksorm "github.com/goravel/framework/mocks/database/orm"
+	mocksfoundation "github.com/goravel/framework/mocks/foundation"
 	mockslog "github.com/goravel/framework/mocks/log"
 	"github.com/goravel/framework/support/carbon"
 )
@@ -26,6 +27,7 @@ import (
 type JwtGuardTestSuite struct {
 	suite.Suite
 	jwtGuard         *JwtGuard
+	mockApp          *mocksfoundation.Application
 	mockCache        *mockscache.Cache
 	mockConfig       *mocksconfig.Config
 	mockContext      http.Context
@@ -47,7 +49,8 @@ func (s *JwtGuardTestSuite) SetupTest() {
 	s.mockLog = mockslog.NewLog(s.T())
 	s.mockUserProvider = mocksauth.NewUserProvider(s.T())
 
-	cacheFacade = s.mockCache
+	s.mockApp = useApplication(s.T())
+	s.mockApp.EXPECT().MakeCache().Return(s.mockCache).Once()
 	configFacade = s.mockConfig
 
 	s.mockConfig.EXPECT().GetString("auth.guards.user.secret").Return("a").Once()
@@ -194,6 +197,7 @@ func (s *JwtGuardTestSuite) TestParse_Success() {
 func (s *JwtGuardTestSuite) TestParse_GuardMismatch() {
 	testAdminGuard := "admin"
 
+	s.mockApp.EXPECT().MakeCache().Return(s.mockCache).Once()
 	s.mockConfig.EXPECT().GetString("auth.guards.admin.secret").Return("a").Once()
 	s.mockConfig.EXPECT().GetInt("auth.guards.admin.ttl").Return(2).Once()
 	s.mockConfig.EXPECT().GetInt("auth.guards.admin.refresh_ttl").Return(2).Once()
@@ -220,6 +224,7 @@ func (s *JwtGuardTestSuite) TestParse_GuardMismatch() {
 func (s *JwtGuardTestSuite) TestParse_GuardMismatch_Expired() {
 	testAdminGuard := "admin"
 
+	s.mockApp.EXPECT().MakeCache().Return(s.mockCache).Once()
 	s.mockConfig.EXPECT().GetString("auth.guards.admin.secret").Return("a").Once()
 	s.mockConfig.EXPECT().GetInt("auth.guards.admin.ttl").Return(2).Once()
 	s.mockConfig.EXPECT().GetInt("auth.guards.admin.refresh_ttl").Return(2).Once()
@@ -404,6 +409,7 @@ func (s *JwtGuardTestSuite) TestUser_Success() {
 func (s *JwtGuardTestSuite) TestUser_Success_MultipleParse() {
 	testAdminGuard := "admin"
 
+	s.mockApp.EXPECT().MakeCache().Return(s.mockCache).Once()
 	s.mockConfig.EXPECT().GetInt("auth.guards.admin.ttl").Return(2)
 	s.mockConfig.EXPECT().GetString("auth.guards.admin.secret").Return("a").Once()
 	s.mockConfig.EXPECT().GetInt("auth.guards.admin.refresh_ttl").Return(0).Once()
@@ -492,6 +498,7 @@ func (s *JwtGuardTestSuite) TestLogout_SetDisabledCacheError() {
 func (s *JwtGuardTestSuite) TestMakeAuthContext() {
 	testAdminGuard := "admin"
 
+	s.mockApp.EXPECT().MakeCache().Return(s.mockCache).Once()
 	s.mockConfig.EXPECT().GetInt("auth.guards.admin.ttl").Return(2)
 	s.mockConfig.EXPECT().GetString("auth.guards.admin.secret").Return("").Once()
 	s.mockConfig.EXPECT().GetString("jwt.secret").Return("a").Once()
@@ -516,6 +523,7 @@ func (s *JwtGuardTestSuite) TestMakeAuthContext() {
 func (s *JwtGuardTestSuite) TestRefressTtl() {
 	testAdminGuard := "admin"
 
+	s.mockApp.EXPECT().MakeCache().Return(s.mockCache).Once()
 	s.mockConfig.EXPECT().GetInt("auth.guards.admin.ttl").Return(2)
 	s.mockConfig.EXPECT().GetString("auth.guards.admin.secret").Return("").Once()
 	s.mockConfig.EXPECT().GetString("jwt.secret").Return("a").Once()
@@ -529,6 +537,7 @@ func (s *JwtGuardTestSuite) TestRefressTtl() {
 func (s *JwtGuardTestSuite) TestEmptySecret() {
 	testAdminGuard := "admin"
 
+	s.mockApp.EXPECT().MakeCache().Return(s.mockCache).Once()
 	s.mockConfig.EXPECT().GetString("auth.guards.admin.secret").Return("").Once()
 	s.mockConfig.EXPECT().GetString("jwt.secret").Return("").Once()
 
@@ -539,7 +548,7 @@ func (s *JwtGuardTestSuite) TestEmptySecret() {
 func (s *JwtGuardTestSuite) TestCacheFacadeNotSet() {
 	testAdminGuard := "admin"
 
-	cacheFacade = nil
+	s.mockApp.EXPECT().MakeCache().Return(nil).Once()
 
 	_, err := NewJwtGuard(s.mockContext, testAdminGuard, s.mockUserProvider)
 	s.Assert().ErrorIs(errors.CacheFacadeNotSet, err)
