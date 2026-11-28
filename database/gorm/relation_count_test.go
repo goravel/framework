@@ -80,10 +80,12 @@ func TestWithCount(t *testing.T) {
 			expectSql: "SELECT `Nodes`.*, (SELECT COUNT(*) FROM `Nodes` AS `children_Nodes` WHERE `children_Nodes`.`parent_id` = `Nodes`.`id`) AS `children_count` FROM `Nodes`",
 		},
 		{
-			name:       "WithCount keeps the raw select",
-			query:      func() contractsorm.Query { return users().SelectRaw("id, ? AS kind", "user").WithCount("Books") },
-			expectSql:  "SELECT id, ? AS kind, (SELECT COUNT(*) FROM `relation_books` WHERE `relation_books`.`relation_user_id` = `relation_users`.`id`) AS `books_count` FROM `relation_users`",
-			expectVars: []any{"user"},
+			name: "WithCount keeps the raw select",
+			query: func() contractsorm.Query {
+				return users().SelectRaw("id, ? AS kind", "user").WithCount("Books as published_count", published)
+			},
+			expectSql:  "SELECT id, ? AS kind, (SELECT COUNT(*) FROM `relation_books` WHERE `published` = ? AND `relation_books`.`relation_user_id` = `relation_users`.`id`) AS `published_count` FROM `relation_users`",
+			expectVars: []any{"user", true},
 		},
 		{
 			name:       "WithCount with conditions on the parent",
@@ -107,7 +109,14 @@ func TestWithCount(t *testing.T) {
 		{
 			name:      "WithCount keeps the omitted columns out",
 			query:     func() contractsorm.Query { return users().Omit("Name").WithCount("Books") },
-			expectSql: "SELECT `relation_users`.`id`, (SELECT COUNT(*) FROM `relation_books` WHERE `relation_books`.`relation_user_id` = `relation_users`.`id`) AS `books_count` FROM `relation_users`",
+			expectSql: "SELECT `relation_users`.`id`, `relation_users`.`published_count`, (SELECT COUNT(*) FROM `relation_books` WHERE `relation_books`.`relation_user_id` = `relation_users`.`id`) AS `books_count` FROM `relation_users`",
+		},
+		{
+			name: "WithCount when every column is omitted",
+			query: func() contractsorm.Query {
+				return users().Omit("ID", "Name", "PublishedCount").WithCount("Books")
+			},
+			expectSql: "SELECT (SELECT COUNT(*) FROM `relation_books` WHERE `relation_books`.`relation_user_id` = `relation_users`.`id`) AS `books_count` FROM `relation_users`",
 		},
 		{
 			name:      "WithCount reads into maps without a field",

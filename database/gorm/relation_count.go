@@ -63,7 +63,7 @@ func (r *Query) buildWithCount(db *gormio.DB) *gormio.DB {
 		return db
 	}
 
-	target, err := r.relationCountTarget(db, parent)
+	target, err := r.relationCountTarget(db)
 	if err != nil {
 		r.conditions.err = errors.Join(r.conditions.err, err)
 		return db
@@ -108,11 +108,15 @@ func (r *Query) buildWithCount(db *gormio.DB) *gormio.DB {
 	case len(db.Statement.Omits) > 0:
 		// A raw select skips GORM's Omit, so the model's columns are listed
 		// without the omitted ones.
-		selected = strings.Join(r.relationCountColumnsWithoutOmits(parent, table, db.Statement.Omits), ", ")
+		selected = strings.Join(r.relationCountColumnsWithoutOmits(parent, table, db.Statement.Omits, counts), ", ")
 	}
 
+	query := strings.Join(columns, ", ")
+	if selected != "" {
+		query = selected + ", " + query
+	}
 	r.conditions.selectRaw = &Select{
-		query: selected + ", " + strings.Join(columns, ", "),
+		query: query,
 		args:  args,
 	}
 
@@ -135,24 +139,25 @@ func (r *Query) relationCountSelectedColumns(parent *schema.Schema) []string {
 }
 
 // relationCountColumnsWithoutOmits returns the model's columns, qualified
-// with the table, without the omitted ones. Read-only fields, such as the
-// `gorm:"->"` fields of the counts, are left out too, because they usually
-// aren't columns of the table.
-func (r *Query) relationCountColumnsWithoutOmits(parent *schema.Schema, table string, omits []string) []string {
-	omitted := make(map[string]bool, len(omits))
+// with the table, as GORM's Omit lists them: without the omitted ones, and
+// without the columns of the counts, which the subqueries select.
+func (r *Query) relationCountColumnsWithoutOmits(parent *schema.Schema, table string, omits []string, counts []relationCountColumn) []string {
+	skipped := make(map[string]bool, len(omits)+len(counts))
 	for _, omit := range omits {
 		if field := parent.LookUpField(omit); field != nil {
 			omit = field.DBName
 		}
-		omitted[omit] = true
+		skipped[omit] = true
+	}
+	for _, count := range counts {
+		skipped[count.column] = true
 	}
 
 	var columns []string
-	for _, field := range parent.Fields {
-		if field.DBName == "" || omitted[field.DBName] || (!field.Creatable && !field.Updatable) {
-			continue
+	for _, column := range parent.DBNames {
+		if !skipped[column] {
+			columns = append(columns, r.quote(table+"."+column))
 		}
-		columns = append(columns, r.quote(table+"."+field.DBName))
 	}
 
 	return columns
@@ -161,7 +166,7 @@ func (r *Query) relationCountColumnsWithoutOmits(parent *schema.Schema, table st
 // relationCountTarget returns the schema of the struct the rows are read
 // into, which needs a field for each count, or nil when they are read into
 // maps. A query without a destination, such as Cursor, reads into maps.
-func (r *Query) relationCountTarget(db *gormio.DB, parent *schema.Schema) (*schema.Schema, error) {
+func (r *Query) relationCountTarget(db *gormio.DB) (*schema.Schema, error) {
 	if r.conditions.dest == nil {
 		return nil, nil
 	}

@@ -191,9 +191,11 @@ func (s *QueryTestSuite) TestWithCount() {
 			s.Equal(int64(0), users[1].DraftCount)
 			s.Equal(int64(0), users[1].RolesCount)
 
-			// Omit still leaves the column out.
+			// Omit still leaves the column out. As with GORM's Omit, the other
+			// columns of the model are selected, so every count is requested.
 			var omitted []userWithCounts
-			s.Nil(query.Query().Model(&userWithCounts{}).Omit("Name").Where("name", "count_user_books").WithCount("Books").Find(&omitted))
+			s.Nil(query.Query().Model(&userWithCounts{}).Omit("Name").Where("name", "count_user_books").
+				WithCount("Books").WithCount("Books as draft_count").WithCount("Roles").Find(&omitted))
 			s.Require().Len(omitted, 1)
 			s.Empty(omitted[0].Name)
 			s.Equal(int64(2), omitted[0].BooksCount)
@@ -209,6 +211,11 @@ func (s *QueryTestSuite) TestWithCount() {
 				rows++
 			}
 			s.Equal(1, rows)
+
+			// Pluck reads only its column.
+			var names []string
+			s.Nil(query.Query().Model(&userWithCounts{}).Where("name LIKE ?", "count_user_%").WithCount("Books").Order("id").Pluck("name", &names))
+			s.Equal([]string{"count_user_books", "count_user_without_books"}, names)
 
 			// The counts are not part of the row count.
 			count, err := query.Query().Model(&userWithCounts{}).Where("name LIKE ?", "count_user_%").WithCount("Books").Count()
