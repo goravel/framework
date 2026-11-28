@@ -103,6 +103,26 @@ func (s Stubs) Config() []Config {
 				"Pool configuration",
 			},
 		},
+		{
+			Key: "prepare_stmt",
+			Value: `map[string]any{
+					// Caches prepared statements per connection. Disable it when the
+					// driver or a proxy in front of the database does not support
+					// prepared statements.
+					"enabled": config.Env("DB_PREPARE_STMT", false),
+					// Sets the maximum number of prepared statements each connection keeps.
+					// The least recently used statement is closed past this count.
+					// Applies only when enabled.
+					"max_size": config.Env("DB_PREPARE_STMT_MAX_SIZE", 1000),
+					// Closes a cached prepared statement after it has lived this long.
+					// Applies only when enabled.
+					// Unit: Second
+					"ttl": config.Env("DB_PREPARE_STMT_TTL", 3600),
+		 }`,
+			Annotations: []string{
+				"Prepared statement cache configuration",
+			},
+		},
 		// // Sets the threshold for slow queries in milliseconds, the slow query will be logged.
 		// // Unit: Millisecond
 		// "slow_threshold": 200,
@@ -152,6 +172,18 @@ func DB() db.DB {
 `
 
 	return strings.ReplaceAll(content, "DummyPackage", pkg)
+}
+
+func (s Stubs) Env() string {
+	return `
+DB_CONNECTION=
+DB_HOST=
+DB_PORT=
+DB_DATABASE=
+DB_USERNAME=
+DB_PASSWORD=
+DB_PREPARE_STMT=false
+`
 }
 
 func (s Stubs) OrmFacade(pkg string) string {

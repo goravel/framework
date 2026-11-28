@@ -68,6 +68,9 @@ func buildFlushGorm(t *testing.T) (*gorm.DB, *sql.DB) {
 	t.Helper()
 
 	config := mocksconfig.NewConfig(t)
+	config.EXPECT().GetBool("database.prepare_stmt.enabled", false).Return(false).Once()
+	config.EXPECT().GetInt("database.prepare_stmt.max_size", 1000).Return(1000).Once()
+	config.EXPECT().GetInt("database.prepare_stmt.ttl", 3600).Return(3600).Once()
 	config.EXPECT().GetInt("database.pool.max_idle_conns", 10).Return(10).Once()
 	config.EXPECT().GetInt("database.pool.max_open_conns", 100).Return(100).Once()
 	config.EXPECT().GetDuration("database.pool.conn_max_idletime", time.Duration(3600)).Return(time.Duration(3600)).Once()
