@@ -562,11 +562,8 @@ func TestImageRequest_Store(t *testing.T) {
 	ctx := context.Background()
 	provider := &applicationImageProviderStub{}
 	storage := mocksfilesystem.NewStorage(t)
-	previousStorageFacade := storageFacade
-	storageFacade = storage
-	t.Cleanup(func() {
-		storageFacade = previousStorageFacade
-	})
+	mockApp := useApplication(t)
+	mockApp.EXPECT().MakeStorage().Return(storage).Once()
 
 	app := NewApplication(context.Background(), contractsai.Config{
 		Default: "default",

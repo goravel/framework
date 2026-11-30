@@ -74,7 +74,7 @@ func (r *ServiceProvider) Register(app foundation.Application) {
 		orm := app.MakeOrm()
 		process := app.MakeProcess()
 
-		return NewApplication(artisan, cache, config, orm, process), nil
+		return NewApplication(artisan, cache, config, orm, process, WithOrmResolver(app.MakeOrm)), nil
 	})
 }
 

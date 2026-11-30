@@ -12,11 +12,37 @@ import (
 	contractshttpclient "github.com/goravel/framework/contracts/http/client"
 )
 
-var (
-	aiFacade      contractsai.AI
-	storageFacade contractsfilesystem.Storage
-	httpFacade    contractshttpclient.Factory
-)
+var registeredApp foundation.Application
+
+// makeAI resolves the AI facade from the application, and returns nil when the
+// provider never registered.
+func makeAI() contractsai.AI {
+	if registeredApp == nil {
+		return nil
+	}
+
+	return registeredApp.MakeAI()
+}
+
+// makeStorage resolves the storage facade from the application, and returns nil
+// when the provider never registered.
+func makeStorage() contractsfilesystem.Storage {
+	if registeredApp == nil {
+		return nil
+	}
+
+	return registeredApp.MakeStorage()
+}
+
+// makeHttp resolves the HTTP client factory from the application, and returns
+// nil when the provider never registered.
+func makeHttp() contractshttpclient.Factory {
+	if registeredApp == nil {
+		return nil
+	}
+
+	return registeredApp.MakeHttp()
+}
 
 type ServiceProvider struct{}
 
@@ -30,6 +56,8 @@ func (r *ServiceProvider) Relationship() binding.Relationship {
 }
 
 func (r *ServiceProvider) Register(app foundation.Application) {
+	registeredApp = app
+
 	app.Singleton(binding.AI, func(app foundation.Application) (any, error) {
 		config := app.MakeConfig()
 		var aiConfig contractsai.Config
@@ -42,10 +70,6 @@ func (r *ServiceProvider) Register(app foundation.Application) {
 }
 
 func (r *ServiceProvider) Boot(app foundation.Application) {
-	aiFacade = app.MakeAI()
-	storageFacade = app.MakeStorage()
-	httpFacade = app.MakeHttp()
-
 	app.Commands([]contractsconsole.Command{
 		&console.AgentMakeCommand{},
 		&console.ToolMakeCommand{},

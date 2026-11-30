@@ -105,10 +105,7 @@ func TestImageFromPathUsesBasename(t *testing.T) {
 }
 
 func TestDocumentFromStorageResolvesOnce(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
+	app := useApplication(t)
 
 	ctx := context.Background()
 	driver := mocksfilesystem.NewDriver(t)
@@ -117,7 +114,7 @@ func TestDocumentFromStorageResolvesOnce(t *testing.T) {
 	driver.EXPECT().WithContext(ctx).Return(driver).Once()
 	driver.EXPECT().GetBytes("report.txt").Return([]byte("report"), nil).Once()
 	driver.EXPECT().MimeType("report.txt").Return("text/plain", nil).Once()
-	storageFacade = storage
+	app.EXPECT().MakeStorage().Return(storage).Once()
 
 	attachment := DocumentFromStorage("report.txt", WithDisk("docs"))
 	first, err := attachment.Content(ctx)
@@ -132,17 +129,14 @@ func TestDocumentFromStorageResolvesOnce(t *testing.T) {
 }
 
 func TestDocumentFromStorageUsesDefaultDisk(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
+	app := useApplication(t)
 
 	ctx := context.Background()
 	storage := mocksfilesystem.NewStorage(t)
 	storage.EXPECT().WithContext(ctx).Return(storage).Once()
 	storage.EXPECT().GetBytes("report.txt").Return([]byte("report"), nil).Once()
 	storage.EXPECT().MimeType("report.txt").Return("text/plain", nil).Once()
-	storageFacade = storage
+	app.EXPECT().MakeStorage().Return(storage).Once()
 
 	attachment := DocumentFromStorage("report.txt")
 	content, err := attachment.Content(ctx)
@@ -173,10 +167,7 @@ func TestDocumentFromUploadResolvesOnce(t *testing.T) {
 }
 
 func TestDocumentFromURL(t *testing.T) {
-	originalHTTPFacade := httpFacade
-	t.Cleanup(func() {
-		httpFacade = originalHTTPFacade
-	})
+	app := useApplication(t)
 
 	request := mockshttpclient.NewRequest(t)
 	response := mockshttpclient.NewResponse(t)
@@ -189,7 +180,7 @@ func TestDocumentFromURL(t *testing.T) {
 	response.EXPECT().Successful().Return(true).Once()
 	response.EXPECT().Stream().Return(responseStream, nil).Once()
 	response.EXPECT().Header("Content-Type").Return("text/plain; charset=utf-8").Once()
-	httpFacade = httpFactory
+	app.EXPECT().MakeHttp().Return(httpFactory).Once()
 
 	attachment := DocumentFromURL("https://example.com/files/report.txt")
 	content, err := attachment.Content(ctx)
@@ -200,11 +191,8 @@ func TestDocumentFromURL(t *testing.T) {
 }
 
 func TestDocumentFromURLReturnsErrorWhenHttpFacadeNotSet(t *testing.T) {
-	originalHTTPFacade := httpFacade
-	t.Cleanup(func() {
-		httpFacade = originalHTTPFacade
-	})
-	httpFacade = nil
+	app := useApplication(t)
+	app.EXPECT().MakeHttp().Return(nil).Once()
 
 	attachment := DocumentFromURL("https://example.com/files/report.txt")
 	content, err := attachment.Content(context.Background())
@@ -214,10 +202,7 @@ func TestDocumentFromURLReturnsErrorWhenHttpFacadeNotSet(t *testing.T) {
 }
 
 func TestDocumentFromURLWithoutPathLeavesFileNameEmpty(t *testing.T) {
-	originalHTTPFacade := httpFacade
-	t.Cleanup(func() {
-		httpFacade = originalHTTPFacade
-	})
+	app := useApplication(t)
 
 	request := mockshttpclient.NewRequest(t)
 	response := mockshttpclient.NewResponse(t)
@@ -229,7 +214,7 @@ func TestDocumentFromURLWithoutPathLeavesFileNameEmpty(t *testing.T) {
 	response.EXPECT().Successful().Return(true).Once()
 	response.EXPECT().Stream().Return(io.NopCloser(bytes.NewBufferString("data")), nil).Once()
 	response.EXPECT().Header("Content-Type").Return("application/octet-stream").Once()
-	httpFacade = httpFactory
+	app.EXPECT().MakeHttp().Return(httpFactory).Once()
 
 	attachment := DocumentFromURL("https://example.com")
 	content, err := attachment.Content(ctx)
@@ -240,11 +225,6 @@ func TestDocumentFromURLWithoutPathLeavesFileNameEmpty(t *testing.T) {
 }
 
 func TestResolved_Put(t *testing.T) {
-	originalAIFacade := aiFacade
-	t.Cleanup(func() {
-		aiFacade = originalAIFacade
-	})
-
 	tests := []struct {
 		name        string
 		setup       func(t *testing.T, ctx context.Context, attachment contractsai.Attachment) contractsai.FileResponse
@@ -261,7 +241,7 @@ func TestResolved_Put(t *testing.T) {
 				response.EXPECT().Content(ctx).Return(nil, nil).Once()
 
 				fileProvider.EXPECT().PutFile(ctx, attachment).Return(response, nil).Once()
-				aiFacade = &Application{
+				useApplication(t).EXPECT().MakeAI().Return(&Application{
 					ctx: context.Background(),
 					config: contractsai.Config{
 						Default: "openai",
@@ -275,7 +255,7 @@ func TestResolved_Put(t *testing.T) {
 							"openai": {Via: uploadTestProvider{fileProvider: fileProvider}},
 						},
 					}),
-				}
+				}).Once()
 
 				return response
 			},
@@ -284,7 +264,7 @@ func TestResolved_Put(t *testing.T) {
 		{
 			name: "facade not set",
 			setup: func(t *testing.T, _ context.Context, _ contractsai.Attachment) contractsai.FileResponse {
-				aiFacade = nil
+				useApplication(t).EXPECT().MakeAI().Return(nil).Once()
 				return nil
 			},
 			expectError: errors.AIFacadeNotSet,
@@ -317,10 +297,7 @@ func TestResolved_Put(t *testing.T) {
 }
 
 func TestDocumentFromURLUsesDetectedMimeTypeWhenHeaderMissing(t *testing.T) {
-	originalHTTPFacade := httpFacade
-	t.Cleanup(func() {
-		httpFacade = originalHTTPFacade
-	})
+	app := useApplication(t)
 
 	request := mockshttpclient.NewRequest(t)
 	response := mockshttpclient.NewResponse(t)
@@ -332,7 +309,7 @@ func TestDocumentFromURLUsesDetectedMimeTypeWhenHeaderMissing(t *testing.T) {
 	response.EXPECT().Successful().Return(true).Once()
 	response.EXPECT().Stream().Return(io.NopCloser(bytes.NewBufferString("plain text")), nil).Once()
 	response.EXPECT().Header("Content-Type").Return("").Once()
-	httpFacade = httpFactory
+	app.EXPECT().MakeHttp().Return(httpFactory).Once()
 
 	attachment := DocumentFromURL("https://example.com/report.txt")
 	content, err := attachment.Content(ctx)
@@ -343,10 +320,7 @@ func TestDocumentFromURLUsesDetectedMimeTypeWhenHeaderMissing(t *testing.T) {
 }
 
 func TestDocumentFromIDGetAndDelete(t *testing.T) {
-	originalAIFacade := aiFacade
-	t.Cleanup(func() {
-		aiFacade = originalAIFacade
-	})
+	app := useApplication(t)
 
 	ctx := context.Background()
 	fileProvider := mocksai.NewFileProvider(t)
@@ -364,7 +338,7 @@ func TestDocumentFromIDGetAndDelete(t *testing.T) {
 			"openai": {Via: uploadTestProvider{fileProvider: fileProvider}},
 		},
 	}
-	aiFacade = &Application{ctx: context.Background(), config: config, resolver: NewProviderResolver(config)}
+	app.EXPECT().MakeAI().Return(&Application{ctx: context.Background(), config: config, resolver: NewProviderResolver(config)}).Times(2)
 
 	attachment := DocumentFromID("file-123")
 	assert.Equal(t, "file-123", attachment.ID())
@@ -390,10 +364,7 @@ func TestDocumentFromIDPutRequiresID(t *testing.T) {
 }
 
 func TestDocumentFromIDContentCachesResolvedFile(t *testing.T) {
-	originalAIFacade := aiFacade
-	t.Cleanup(func() {
-		aiFacade = originalAIFacade
-	})
+	app := useApplication(t)
 
 	ctx := context.Background()
 	fileProvider := mocksai.NewFileProvider(t)
@@ -409,7 +380,7 @@ func TestDocumentFromIDContentCachesResolvedFile(t *testing.T) {
 			"openai": {Via: uploadTestProvider{fileProvider: fileProvider}},
 		},
 	}
-	aiFacade = &Application{ctx: context.Background(), config: config, resolver: NewProviderResolver(config)}
+	app.EXPECT().MakeAI().Return(&Application{ctx: context.Background(), config: config, resolver: NewProviderResolver(config)}).Once()
 
 	attachment := DocumentFromID("file-123")
 	content, err := attachment.Content(ctx)
@@ -424,11 +395,8 @@ func TestDocumentFromIDContentCachesResolvedFile(t *testing.T) {
 }
 
 func TestDocumentFromIDReturnsErrorWhenFacadeNotSet(t *testing.T) {
-	originalAIFacade := aiFacade
-	t.Cleanup(func() {
-		aiFacade = originalAIFacade
-	})
-	aiFacade = nil
+	app := useApplication(t)
+	app.EXPECT().MakeAI().Return(nil).Times(2)
 
 	attachment := DocumentFromID("file-123")
 	file, err := attachment.Get(context.Background())

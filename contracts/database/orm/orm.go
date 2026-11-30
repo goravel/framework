@@ -25,7 +25,11 @@ type Orm interface {
 	Observe(model any, observer Observer)
 	// Query gets a new query builder instance.
 	Query() Query
-	// Fresh resets the Orm instance.
+	// Fresh closes the cached connections and their pools, then resets the Orm and the
+	// database query builder instances and resolves both again before returning.
+	//
+	// Fresh is a test setup operation: call it while nothing else uses the Orm or the database
+	// query builder, and do not use references resolved before it, because their pools are closed.
 	Fresh()
 	// SetQuery sets the query builder instance.
 	SetQuery(query Query)

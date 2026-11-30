@@ -11,14 +11,11 @@ import (
 )
 
 func TestAudioStorer_Store(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
+	app := useApplication(t)
 
 	storage := mocksfilesystem.NewStorage(t)
 	storage.EXPECT().Put("voice.mp3", "audio").Return(nil).Once()
-	storageFacade = storage
+	app.EXPECT().MakeStorage().Return(storage).Once()
 
 	storedPath, err := audioStorer{}.Store([]byte("audio"), "voice.mp3", "")
 
@@ -27,16 +24,13 @@ func TestAudioStorer_Store(t *testing.T) {
 }
 
 func TestAudioStorer_StoreUsesDisk(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
+	app := useApplication(t)
 
 	storage := mocksfilesystem.NewStorage(t)
 	driver := mocksfilesystem.NewDriver(t)
 	storage.EXPECT().Disk("s3").Return(driver).Once()
 	driver.EXPECT().Put("voice.mp3", "audio").Return(nil).Once()
-	storageFacade = storage
+	app.EXPECT().MakeStorage().Return(storage).Once()
 
 	storedPath, err := audioStorer{}.Store([]byte("audio"), "voice.mp3", "s3")
 
@@ -45,14 +39,11 @@ func TestAudioStorer_StoreUsesDisk(t *testing.T) {
 }
 
 func TestAudioStorer_StoreAs(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
+	app := useApplication(t)
 
 	storage := mocksfilesystem.NewStorage(t)
 	storage.EXPECT().Put("audio/voice.mp3", "audio").Return(nil).Once()
-	storageFacade = storage
+	app.EXPECT().MakeStorage().Return(storage).Once()
 
 	storedPath, err := audioStorer{}.StoreAs([]byte("audio"), "audio/voice.mp3", "")
 
@@ -61,14 +52,11 @@ func TestAudioStorer_StoreAs(t *testing.T) {
 }
 
 func TestAudioStorer_StoreAsNormalizesWindowsSeparators(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
+	app := useApplication(t)
 
 	storage := mocksfilesystem.NewStorage(t)
 	storage.EXPECT().Put("audio/nested/voice.mp3", "audio").Return(nil).Once()
-	storageFacade = storage
+	app.EXPECT().MakeStorage().Return(storage).Once()
 
 	storedPath, err := audioStorer{}.StoreAs([]byte("audio"), `audio\nested\voice.mp3`, "")
 
@@ -125,11 +113,8 @@ func TestAudioStorer_StoreAsRejectsInvalidPaths(t *testing.T) {
 }
 
 func TestAudioStorer_StoreReturnsErrorWithoutStorageFacade(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
-	storageFacade = nil
+	app := useApplication(t)
+	app.EXPECT().MakeStorage().Return(nil).Once()
 
 	storedPath, err := audioStorer{}.Store([]byte("audio"), "voice.mp3", "")
 
@@ -170,17 +155,14 @@ func TestAudioResponse_Store(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			originalStorageFacade := storageFacade
-			t.Cleanup(func() {
-				storageFacade = originalStorageFacade
-			})
+			app := useApplication(t)
 
 			storage := mocksfilesystem.NewStorage(t)
 			driver := mocksfilesystem.NewDriver(t)
 			if tt.setup != nil {
 				tt.setup(storage, driver)
+				app.EXPECT().MakeStorage().Return(storage).Once()
 			}
-			storageFacade = storage
 
 			response := &audioResponse{content: []byte("audio"), mimeType: "audio/mpeg", name: "fixed-name.mp3", storer: audioStorer{}}
 
@@ -193,14 +175,11 @@ func TestAudioResponse_Store(t *testing.T) {
 }
 
 func TestAudioResponse_StoreAs(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
+	app := useApplication(t)
 
 	storage := mocksfilesystem.NewStorage(t)
 	storage.EXPECT().Put("audio/voice.mp3", "audio").Return(nil).Once()
-	storageFacade = storage
+	app.EXPECT().MakeStorage().Return(storage).Once()
 
 	response := &audioResponse{content: []byte("audio"), mimeType: "audio/mpeg", storer: audioStorer{}}
 

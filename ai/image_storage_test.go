@@ -11,14 +11,11 @@ import (
 )
 
 func TestImageStorer_Store(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
+	app := useApplication(t)
 
 	storage := mocksfilesystem.NewStorage(t)
 	storage.EXPECT().Put("avatar.png", "image").Return(nil).Once()
-	storageFacade = storage
+	app.EXPECT().MakeStorage().Return(storage).Once()
 
 	storedPath, err := NewImageStorer().Store([]byte("image"), "avatar.png", "")
 
@@ -27,16 +24,13 @@ func TestImageStorer_Store(t *testing.T) {
 }
 
 func TestImageStorer_StoreUsesDisk(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
+	app := useApplication(t)
 
 	storage := mocksfilesystem.NewStorage(t)
 	driver := mocksfilesystem.NewDriver(t)
 	storage.EXPECT().Disk("s3").Return(driver).Once()
 	driver.EXPECT().Put("avatar.png", "image").Return(nil).Once()
-	storageFacade = storage
+	app.EXPECT().MakeStorage().Return(storage).Once()
 
 	storedPath, err := NewImageStorer().Store([]byte("image"), "avatar.png", "s3")
 
@@ -45,14 +39,11 @@ func TestImageStorer_StoreUsesDisk(t *testing.T) {
 }
 
 func TestImageStorer_StoreAs(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
+	app := useApplication(t)
 
 	storage := mocksfilesystem.NewStorage(t)
 	storage.EXPECT().Put("images/avatar.png", "image").Return(nil).Once()
-	storageFacade = storage
+	app.EXPECT().MakeStorage().Return(storage).Once()
 
 	storedPath, err := NewImageStorer().StoreAs([]byte("image"), "images/avatar.png", "")
 
@@ -61,14 +52,11 @@ func TestImageStorer_StoreAs(t *testing.T) {
 }
 
 func TestImageStorer_StoreAsNormalizesWindowsSeparators(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
+	app := useApplication(t)
 
 	storage := mocksfilesystem.NewStorage(t)
 	storage.EXPECT().Put("images/nested/avatar.png", "image").Return(nil).Once()
-	storageFacade = storage
+	app.EXPECT().MakeStorage().Return(storage).Once()
 
 	storedPath, err := NewImageStorer().StoreAs([]byte("image"), `images\nested\avatar.png`, "")
 
@@ -125,11 +113,8 @@ func TestImageStorer_StoreAsRequiresFileName(t *testing.T) {
 }
 
 func TestImageStorer_StoreReturnsErrorWithoutStorageFacade(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
-	storageFacade = nil
+	app := useApplication(t)
+	app.EXPECT().MakeStorage().Return(nil).Once()
 
 	storedPath, err := NewImageStorer().Store([]byte("image"), "avatar.png", "")
 
@@ -170,17 +155,14 @@ func TestImageResponse_Store(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			originalStorageFacade := storageFacade
-			t.Cleanup(func() {
-				storageFacade = originalStorageFacade
-			})
+			app := useApplication(t)
 
 			storage := mocksfilesystem.NewStorage(t)
 			driver := mocksfilesystem.NewDriver(t)
 			if tt.setup != nil {
 				tt.setup(storage, driver)
+				app.EXPECT().MakeStorage().Return(storage).Once()
 			}
-			storageFacade = storage
 
 			response := &imageResponse{content: []byte("image"), mimeType: "image/png", name: "fixed-name.png", storer: NewImageStorer()}
 
@@ -193,14 +175,11 @@ func TestImageResponse_Store(t *testing.T) {
 }
 
 func TestImageResponse_StoreAs(t *testing.T) {
-	originalStorageFacade := storageFacade
-	t.Cleanup(func() {
-		storageFacade = originalStorageFacade
-	})
+	app := useApplication(t)
 
 	storage := mocksfilesystem.NewStorage(t)
 	storage.EXPECT().Put("images/avatar.png", "image").Return(nil).Once()
-	storageFacade = storage
+	app.EXPECT().MakeStorage().Return(storage).Once()
 
 	response := &imageResponse{content: []byte("image"), mimeType: "image/png", storer: NewImageStorer()}
 
