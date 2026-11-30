@@ -122,7 +122,7 @@ func TestRunningPool_Signal_Windows(t *testing.T) {
 			name: "Signal sends CTRL_BREAK_EVENT",
 			setup: func(p contractsprocess.Pool) {
 				// Use a PowerShell script that responds to CTRL_BREAK_EVENT (mapped from os.Interrupt)
-				p.Command("powershell", "-Command", "$global:interrupted = $false; [console]::TreatControlCAsInput = $true; $handler = [Console]::CancelKeyPress; [Console]::CancelKeyPress = { $global:interrupted = $true; $_.Cancel = $true }; while (-not $global:interrupted) { Start-Sleep -Milliseconds 100 }; exit 0").As("trap")
+				p.Command("powershell", "-Command", "$global:interrupted = $false; [console]::TreatControlCAsInput = $true; $handler = [Console]::CancelKeyPress; [Console]::CancelKeyPress = { $global:interrupted = $true; $_.Cancel = $true }; $deadline = (Get-Date).AddSeconds(5); while (-not $global:interrupted -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }; exit 0").As("trap")
 			},
 			action: func(t *testing.T, rp contractsprocess.RunningPool) {
 				time.Sleep(100 * time.Millisecond)
