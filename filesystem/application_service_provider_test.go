@@ -131,6 +131,8 @@ func TestStorageDisk_PanicOnInvalidDisk(t *testing.T) {
 
 func TestServiceProvider(t *testing.T) {
 	provider := &ServiceProvider{}
+	originApp := registeredApp
+	t.Cleanup(func() { registeredApp = originApp })
 
 	t.Run("relationship", func(t *testing.T) {
 		relationship := provider.Relationship()
@@ -154,6 +156,8 @@ func TestServiceProvider(t *testing.T) {
 		}).Once()
 
 		provider.Register(app)
+
+		assert.Same(t, app, registeredApp)
 	})
 
 	t.Run("register creates storage singleton", func(t *testing.T) {
@@ -174,6 +178,8 @@ func TestServiceProvider(t *testing.T) {
 		}).Once()
 
 		provider.Register(app)
+
+		assert.Same(t, app, registeredApp)
 	})
 
 	t.Run("boot sets facades", func(t *testing.T) {
@@ -195,4 +201,77 @@ func TestServiceProvider(t *testing.T) {
 		assert.Same(t, config, ConfigFacade)
 		assert.Same(t, storage, StorageFacade)
 	})
+}
+
+func TestStorageFacade(t *testing.T) {
+	exported := mocksfilesystem.NewStorage(t)
+	resolved := mocksfilesystem.NewStorage(t)
+	resolvingApp := mocksfoundation.NewApplication(t)
+	resolvingApp.EXPECT().MakeStorage().Return(resolved).Once()
+
+	tests := []struct {
+		name   string
+		facade contractsfilesystem.Storage
+		app    contractsfoundation.Application
+		want   contractsfilesystem.Storage
+	}{
+		{
+			name:   "returns the exported variable first",
+			facade: exported,
+			app:    mocksfoundation.NewApplication(t),
+			want:   exported,
+		},
+		{
+			name: "returns nil when the provider never registered",
+		},
+		{
+			name: "resolves from the application",
+			app:  resolvingApp,
+			want: resolved,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			originApp := registeredApp
+			originStorageFacade := StorageFacade
+			t.Cleanup(func() {
+				registeredApp = originApp
+				StorageFacade = originStorageFacade
+			})
+			registeredApp = tt.app
+			StorageFacade = tt.facade
+
+			assert.Equal(t, tt.want, storageFacade())
+		})
+	}
+}
+
+func TestServiceProvider_FlushState(t *testing.T) {
+	tests := []struct {
+		name   string
+		facade contractsfilesystem.Storage
+	}{
+		{
+			name:   "clears the variable",
+			facade: mocksfilesystem.NewStorage(t),
+		},
+		{
+			name: "leaves a nil variable nil",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			originStorageFacade := StorageFacade
+			t.Cleanup(func() {
+				StorageFacade = originStorageFacade
+			})
+			StorageFacade = tt.facade
+
+			(&ServiceProvider{}).FlushState(mocksfoundation.NewApplication(t))
+
+			assert.Nil(t, StorageFacade)
+		})
+	}
 }
