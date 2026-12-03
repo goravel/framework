@@ -18,13 +18,27 @@ import (
 
 var _ contractsschema.Schema = (*Schema)(nil)
 
+// Option configures a Schema.
+type Option func(*Schema)
+
+// WithOrmResolver makes the schema resolve its Orm on every use, instead of using the Orm it was
+// built with, until SetConnection switches it to another connection. A nil resolve function means
+// no resolver.
+func WithOrmResolver(resolve func() contractsorm.Orm) Option {
+	return func(r *Schema) {
+		r.resolveOrm = resolve
+	}
+}
+
 type Schema struct {
 	config           config.Config
 	driver           driver.Driver
 	grammar          driver.Grammar
+	isSwitched       bool
 	log              log.Log
 	migrations       []contractsschema.Migration
 	orm              contractsorm.Orm
+	resolveOrm       func() contractsorm.Orm
 	prefix           string
 	processor        driver.Processor
 	schema           string
@@ -33,7 +47,7 @@ type Schema struct {
 	modelsByFullName map[string]any
 }
 
-func NewSchema(config config.Config, log log.Log, orm contractsorm.Orm, driver driver.Driver, migrations []contractsschema.Migration) (*Schema, error) {
+func NewSchema(config config.Config, log log.Log, orm contractsorm.Orm, driver driver.Driver, migrations []contractsschema.Migration, options ...Option) (*Schema, error) {
 	if driver == nil {
 		return &Schema{
 			config:           config,
@@ -57,7 +71,7 @@ func NewSchema(config config.Config, log log.Log, orm contractsorm.Orm, driver d
 	grammar := driver.Grammar()
 	processor := driver.Processor()
 
-	return &Schema{
+	schemaInstance := &Schema{
 		config:           config,
 		driver:           driver,
 		grammar:          grammar,
@@ -70,7 +84,12 @@ func NewSchema(config config.Config, log log.Log, orm contractsorm.Orm, driver d
 		goTypes:          defaultGoTypes(),
 		models:           make([]any, 0),
 		modelsByFullName: make(map[string]any),
-	}, nil
+	}
+	for _, option := range options {
+		option(schemaInstance)
+	}
+
+	return schemaInstance, nil
 }
 
 func (r *Schema) Connection(name string) contractsschema.Schema {
@@ -81,6 +100,19 @@ func (r *Schema) Connection(name string) contractsschema.Schema {
 	}
 
 	return schema
+}
+
+// getOrm resolves the Orm on every call while the schema is on the connection it was built for,
+// so it follows an Orm replaced by Orm.Fresh. Otherwise, it returns the Orm of the connection that
+// SetConnection switched to. The schema keeps the grammar, processor and prefix of the connection
+// it was built for, so if the default connection changes before Orm.Fresh, the resolved Orm and
+// the schema's driver can belong to different connections.
+func (r *Schema) getOrm() contractsorm.Orm {
+	if r.resolveOrm != nil && !r.isSwitched {
+		return r.resolveOrm()
+	}
+
+	return r.orm
 }
 
 func (r *Schema) Create(table string, callback func(table contractsschema.Blueprint)) error {
@@ -117,7 +149,7 @@ func (r *Schema) DropAllTables() error {
 		return nil
 	}
 
-	return r.orm.Transaction(func(tx contractsorm.Query) error {
+	return r.getOrm().Transaction(func(tx contractsorm.Query) error {
 		for _, sql := range sqls {
 			if _, err := tx.Exec(sql); err != nil {
 				return err
@@ -134,7 +166,7 @@ func (r *Schema) DropAllTypes() error {
 		return err
 	}
 
-	return r.orm.Transaction(func(tx contractsorm.Query) error {
+	return r.getOrm().Transaction(func(tx contractsorm.Query) error {
 		for _, sql := range r.grammar.CompileDropAllTypes(r.schema, types) {
 			if _, err := tx.Exec(sql); err != nil {
 				return err
@@ -156,7 +188,7 @@ func (r *Schema) DropAllViews() error {
 		return nil
 	}
 
-	return r.orm.Transaction(func(tx contractsorm.Query) error {
+	return r.getOrm().Transaction(func(tx contractsorm.Query) error {
 		for _, sql := range sqls {
 			if _, err := tx.Exec(sql); err != nil {
 				return err
@@ -217,7 +249,7 @@ func (r *Schema) GetColumns(table string) ([]driver.Column, error) {
 		return nil, err
 	}
 
-	if err := r.orm.Query().Raw(sql).Scan(&dbColumns); err != nil {
+	if err := r.getOrm().Query().Raw(sql).Scan(&dbColumns); err != nil {
 		return nil, err
 	}
 
@@ -232,7 +264,7 @@ func (r *Schema) GetForeignKeys(table string) ([]driver.ForeignKey, error) {
 	table = r.prefix + table
 
 	var dbForeignKeys []driver.DBForeignKey
-	if err := r.orm.Query().Raw(r.grammar.CompileForeignKeys(r.schema, table)).Scan(&dbForeignKeys); err != nil {
+	if err := r.getOrm().Query().Raw(r.grammar.CompileForeignKeys(r.schema, table)).Scan(&dbForeignKeys); err != nil {
 		return nil, err
 	}
 
@@ -261,7 +293,7 @@ func (r *Schema) GetIndexes(table string) ([]driver.Index, error) {
 		return nil, err
 	}
 
-	if err := r.orm.Query().Raw(sql).Scan(&dbIndexes); err != nil {
+	if err := r.getOrm().Query().Raw(sql).Scan(&dbIndexes); err != nil {
 		return nil, err
 	}
 
@@ -297,7 +329,8 @@ func (r *Schema) GetTableListing() []string {
 
 func (r *Schema) GetTables() ([]driver.Table, error) {
 	var tables []driver.Table
-	if err := r.orm.Query().Raw(r.grammar.CompileTables(r.orm.DatabaseName())).Scan(&tables); err != nil {
+	orm := r.getOrm()
+	if err := orm.Query().Raw(r.grammar.CompileTables(orm.DatabaseName())).Scan(&tables); err != nil {
 		return nil, err
 	}
 
@@ -306,7 +339,7 @@ func (r *Schema) GetTables() ([]driver.Table, error) {
 
 func (r *Schema) GetTypes() ([]driver.Type, error) {
 	var types []driver.Type
-	if err := r.orm.Query().Raw(r.grammar.CompileTypes()).Scan(&types); err != nil {
+	if err := r.getOrm().Query().Raw(r.grammar.CompileTypes()).Scan(&types); err != nil {
 		return nil, err
 	}
 
@@ -315,7 +348,8 @@ func (r *Schema) GetTypes() ([]driver.Type, error) {
 
 func (r *Schema) GetViews() ([]driver.View, error) {
 	var views []driver.View
-	if err := r.orm.Query().Raw(r.grammar.CompileViews(r.orm.DatabaseName())).Scan(&views); err != nil {
+	orm := r.getOrm()
+	if err := orm.Query().Raw(r.grammar.CompileViews(orm.DatabaseName())).Scan(&views); err != nil {
 		return nil, err
 	}
 
@@ -411,12 +445,13 @@ func (r *Schema) Migrations() []contractsschema.Migration {
 }
 
 func (r *Schema) Orm() contractsorm.Orm {
-	return r.orm
+	return r.getOrm()
 }
 
 func (r *Schema) Prune() error {
-	if sql := r.grammar.CompilePrune(r.orm.DatabaseName()); len(sql) > 0 {
-		_, err := r.orm.Query().Exec(sql)
+	orm := r.getOrm()
+	if sql := r.grammar.CompilePrune(orm.DatabaseName()); len(sql) > 0 {
+		_, err := orm.Query().Exec(sql)
 
 		return err
 	}
@@ -450,6 +485,8 @@ func (r *Schema) Rename(from, to string) error {
 	return nil
 }
 
+// SetConnection switches the schema to a connection. It requires exclusive use: no other
+// goroutine may use the schema during a switch.
 func (r *Schema) SetConnection(name string) {
 	schema, err := r.newConnection(name)
 	if err != nil {
@@ -460,6 +497,7 @@ func (r *Schema) SetConnection(name string) {
 	r.driver = schema.driver
 	r.grammar = schema.grammar
 	r.orm = schema.orm
+	r.isSwitched = r.resolveOrm != nil && schema.orm.Name() != r.resolveOrm().Name()
 	r.prefix = schema.prefix
 	r.processor = schema.processor
 	r.schema = schema.schema
@@ -472,7 +510,12 @@ func (r *Schema) newConnection(name string) (*Schema, error) {
 		return nil, err
 	}
 
-	schema, err := NewSchema(r.config, r.log, r.orm.Connection(connection), connectionDriver, r.migrations)
+	orm := r.orm
+	if r.resolveOrm != nil {
+		orm = r.resolveOrm()
+	}
+
+	schema, err := NewSchema(r.config, r.log, orm.Connection(connection), connectionDriver, r.migrations)
 	if err != nil {
 		return nil, err
 	}
@@ -503,7 +546,7 @@ func (r *Schema) driverForConnection(name string) (driver.Driver, error) {
 }
 
 func (r *Schema) Sql(sql string) error {
-	_, err := r.orm.Query().Exec(sql)
+	_, err := r.getOrm().Query().Exec(sql)
 
 	return err
 }
@@ -520,11 +563,12 @@ func (r *Schema) Table(table string, callback func(table contractsschema.Bluepri
 }
 
 func (r *Schema) build(blueprint contractsschema.Blueprint) error {
-	if r.orm.Query().InTransaction() {
-		return blueprint.Build(r.orm.Query(), r.grammar)
+	orm := r.getOrm()
+	if orm.Query().InTransaction() {
+		return blueprint.Build(orm.Query(), r.grammar)
 	}
 
-	return r.orm.Transaction(func(tx contractsorm.Query) error {
+	return orm.Transaction(func(tx contractsorm.Query) error {
 		return blueprint.Build(tx, r.grammar)
 	})
 }

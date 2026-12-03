@@ -5,13 +5,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
 	"github.com/goravel/framework/contracts/binding"
 	contractsconsole "github.com/goravel/framework/contracts/console"
 	"github.com/goravel/framework/contracts/foundation"
 	contractsroute "github.com/goravel/framework/contracts/route"
 	contractssession "github.com/goravel/framework/contracts/session"
+	mocksconfig "github.com/goravel/framework/mocks/config"
 	mocksconsole "github.com/goravel/framework/mocks/console"
+	mocksorm "github.com/goravel/framework/mocks/database/orm"
 	mocksfoundation "github.com/goravel/framework/mocks/foundation"
 	mocksroute "github.com/goravel/framework/mocks/route"
 	mockssession "github.com/goravel/framework/mocks/session"
@@ -21,19 +24,35 @@ func TestServiceProvider_Register(t *testing.T) {
 	tests := []struct {
 		name string
 	}{
-		{name: "remembers the application and binds the facade"},
+		{name: "remembers the application and resolves the Orm on use"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useRegisteredApp(t, nil)
 
+			var factory func(foundation.Application) (any, error)
 			mockApp := mocksfoundation.NewApplication(t)
-			mockApp.EXPECT().Singleton(binding.Testing, mock.MatchedBy(func(callback func(foundation.Application) (any, error)) bool { return callback != nil })).Once()
+			mockApp.EXPECT().Singleton(binding.Testing, mock.MatchedBy(func(callback func(foundation.Application) (any, error)) bool { return callback != nil })).
+				Run(func(_ any, callback func(foundation.Application) (any, error)) { factory = callback }).Once()
 
 			(&ServiceProvider{}).Register(mockApp)
 
 			assert.Same(t, mockApp, registeredApp)
+
+			resolvedOrm := mocksorm.NewOrm(t)
+			mockApp.EXPECT().MakeConfig().Return(mocksconfig.NewConfig(t)).Once()
+			mockApp.EXPECT().MakeArtisan().Return(nil).Once()
+			mockApp.EXPECT().MakeCache().Return(nil).Once()
+			mockApp.EXPECT().MakeOrm().Return(nil).Once()
+			mockApp.EXPECT().MakeProcess().Return(nil).Once()
+
+			instance, err := factory(mockApp)
+			require.NoError(t, err)
+
+			mockApp.EXPECT().MakeOrm().Return(resolvedOrm).Once()
+
+			assert.Same(t, resolvedOrm, instance.(*Application).resolveOrm())
 		})
 	}
 }

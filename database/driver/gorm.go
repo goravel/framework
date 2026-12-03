@@ -167,6 +167,8 @@ func drainConnections() []cachedConnection {
 
 // ResetConnections drops the cached connections and unregisters their telemetry,
 // leaving the pools open for callers that may still hold the *gorm.DB.
+//
+// Deprecated: Orm.Fresh no longer calls it. Use CloseConnections, which also closes the pools.
 func ResetConnections() {
 	for _, cached := range drainConnections() {
 		cached.instrument.Shutdown()
