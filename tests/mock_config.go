@@ -27,6 +27,9 @@ func mockDatabaseConfigWithoutWriteAndRead(mockConfig *mocksconfig.Config, confi
 
 	mockConfig.EXPECT().GetBool("app.debug").Return(true)
 	mockConfig.EXPECT().GetInt("database.slow_threshold", 200).Return(200)
+	mockConfig.EXPECT().GetBool("database.prepare_stmt.enabled", false).Return(false)
+	mockConfig.EXPECT().GetInt("database.prepare_stmt.max_size", 1000).Return(1000)
+	mockConfig.EXPECT().GetInt("database.prepare_stmt.ttl", 3600).Return(3600)
 	mockConfig.EXPECT().GetInt("database.pool.max_idle_conns", 10).Return(10)
 	mockConfig.EXPECT().GetInt("database.pool.max_open_conns", 100).Return(100)
 	mockConfig.EXPECT().GetDuration("database.pool.conn_max_idletime", time.Duration(3600)).Return(time.Duration(3600))

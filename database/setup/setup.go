@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/goravel/framework/contracts/facades"
+	contractspackages "github.com/goravel/framework/contracts/packages"
 	contractsmodify "github.com/goravel/framework/contracts/packages/modify"
 	"github.com/goravel/framework/packages"
 	"github.com/goravel/framework/packages/match"
@@ -17,6 +18,11 @@ import (
 
 func main() {
 	setup := packages.Setup(os.Args)
+
+	setup.Install(installActions(setup)...).Uninstall(uninstallActions(setup)...).Execute()
+}
+
+func installActions(setup contractspackages.Setup) []contractsmodify.Apply {
 	stubs := Stubs{}
 	moduleImport := setup.Paths().Module().Import()
 	configPackageName := setup.Paths().Config().Package()
@@ -28,14 +34,7 @@ func main() {
 	seederFacadePath := path.Facade("seeder.go")
 	databaseServiceProvider := "&database.ServiceProvider{}"
 	facadesPackage := setup.Paths().Facades().Package()
-	env := `
-DB_CONNECTION=
-DB_HOST=
-DB_PORT=
-DB_DATABASE=
-DB_USERNAME=
-DB_PASSWORD=
-`
+	env := stubs.Env()
 
 	databaseConfigContent, err := file.GetContent(databaseConfigPath)
 	if err != nil {
@@ -57,21 +56,7 @@ DB_PASSWORD=
 		return actions
 	}
 
-	uninstallConfigActionsFunc := func() []contractsmodify.Action {
-		var actions []contractsmodify.Action
-
-		for _, config := range stubs.Config() {
-			// Skip if the configuration does not exist
-			if !strings.Contains(databaseConfigContent, fmt.Sprintf(`%q`, config.Key)) {
-				continue
-			}
-			actions = append(actions, modify.RemoveConfig(config.Key))
-		}
-
-		return actions
-	}
-
-	setup.Install(
+	return []contractsmodify.Apply{
 		// Create config/database.go
 		modify.WhenFileNotExists(databaseConfigPath, modify.File(databaseConfigPath).Overwrite(supportstubs.DatabaseConfig(configPackageName, facadesImport, facadesPackage))),
 
@@ -90,7 +75,43 @@ DB_PASSWORD=
 		// Add configurations to the .env and .env.example files
 		modify.WhenFileExists(path.Base(".env"), modify.WhenFileNotContains(path.Base(".env"), "DB_HOST", modify.File(path.Base(".env")).Append(env))),
 		modify.WhenFileExists(path.Base(".env.example"), modify.WhenFileNotContains(path.Base(".env.example"), "DB_HOST", modify.File(path.Base(".env.example")).Append(env))),
-	).Uninstall(
+	}
+}
+
+func uninstallActions(setup contractspackages.Setup) []contractsmodify.Apply {
+	stubs := Stubs{}
+	moduleImport := setup.Paths().Module().Import()
+	configPackageName := setup.Paths().Config().Package()
+	facadesImport := setup.Paths().Facades().Import()
+	databaseConfigPath := path.Config("database.go")
+	dbFacadePath := path.Facade("db.go")
+	ormFacadePath := path.Facade("orm.go")
+	schemaFacadePath := path.Facade("schema.go")
+	seederFacadePath := path.Facade("seeder.go")
+	databaseServiceProvider := "&database.ServiceProvider{}"
+	facadesPackage := setup.Paths().Facades().Package()
+
+	databaseConfigContent, err := file.GetContent(databaseConfigPath)
+	if err != nil {
+		// If the file does not exist, use the default content
+		databaseConfigContent = supportstubs.DatabaseConfig(configPackageName, facadesImport, facadesPackage)
+	}
+
+	uninstallConfigActionsFunc := func() []contractsmodify.Action {
+		var actions []contractsmodify.Action
+
+		for _, config := range stubs.Config() {
+			// Skip if the configuration does not exist
+			if !strings.Contains(databaseConfigContent, fmt.Sprintf(`%q`, config.Key)) {
+				continue
+			}
+			actions = append(actions, modify.RemoveConfig(config.Key))
+		}
+
+		return actions
+	}
+
+	return []contractsmodify.Apply{
 		modify.WhenNoFacades([]string{facades.DB, facades.Orm, facades.Schema, facades.Seeder},
 			// Remove the database service provider from the providers array in bootstrap/providers.go
 			modify.UnregisterProvider(moduleImport, databaseServiceProvider),
@@ -113,5 +134,5 @@ DB_PASSWORD=
 		modify.WhenFacade(facades.Schema, modify.File(schemaFacadePath).Remove()),
 		modify.WhenFacade(facades.Orm, modify.File(ormFacadePath).Remove()),
 		modify.WhenFacade(facades.DB, modify.File(dbFacadePath).Remove()),
-	).Execute()
+	}
 }
