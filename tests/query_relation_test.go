@@ -199,6 +199,8 @@ func (s *QueryTestSuite) TestWithCount() {
 			s.Require().Len(omitted, 1)
 			s.Empty(omitted[0].Name)
 			s.Equal(int64(2), omitted[0].BooksCount)
+			s.Equal(int64(2), omitted[0].DraftCount)
+			s.Equal(int64(1), omitted[0].RolesCount)
 
 			// Cursor reads the count into the row.
 			rows := 0

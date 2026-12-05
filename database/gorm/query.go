@@ -731,10 +731,7 @@ func (r *Query) Paginate(page, limit int, dest any, total *int64) error {
 }
 
 func (r *Query) Pluck(column string, dest any) error {
-	// Pluck reads one column, so the counts of the related records are left out.
-	conditions := r.conditions
-	conditions.withCount = nil
-	query := r.setConditions(conditions).addGlobalScopes().buildConditions()
+	query := r.withoutCounts().addGlobalScopes().buildConditions()
 
 	return query.instance.Pluck(column, dest).Error
 }

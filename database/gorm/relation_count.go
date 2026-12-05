@@ -47,6 +47,15 @@ func (r *Query) WithCount(relation string, callback ...func(contractsorm.Query) 
 	return r.setConditions(conditions)
 }
 
+// withoutCounts returns the query without the counts of the related records,
+// for the queries that read one column, such as Pluck.
+func (r *Query) withoutCounts() *Query {
+	conditions := r.conditions
+	conditions.withCount = nil
+
+	return r.setConditions(conditions)
+}
+
 // buildWithCount adds the count columns to the selected columns, which are
 // the model's own columns when none is selected.
 func (r *Query) buildWithCount(db *gormio.DB) *gormio.DB {

@@ -198,3 +198,13 @@ func TestWithCountIsLeftOutOfCount(t *testing.T) {
 	assert.NoError(t, statement.Error)
 	assert.Equal(t, "SELECT count(*) FROM `relation_users`", statement.SQL.String())
 }
+
+func TestWithCountIsLeftOutOfToSqlPluck(t *testing.T) {
+	db, err := gormio.Open(gormtests.DummyDialector{}, &gormio.Config{DryRun: true})
+	require.NoError(t, err)
+
+	var names []string
+	sql := NewQuery(context.Background(), nil, contractsdatabase.Config{}, db, nil, nil, nil, nil, nil).Model(&relationUser{}).WithCount("Books").ToSql().Pluck("name", &names)
+
+	assert.Equal(t, "SELECT `name` FROM `relation_users`", sql)
+}
