@@ -52,6 +52,19 @@ type Listener interface {
 	Signature() string
 }
 
+// Registration is one registered listening rule, used by the bootstrap
+// WithEventListeners method. It carries the same values as a Listen call.
+type Registration struct {
+	// Events accepts every form Listen accepts for its events argument: a
+	// string name, an event value, a slice of either, or a wildcard pattern
+	// such as "user.*". It is required.
+	Events any
+	// Listeners accepts every form Listen accepts for its listeners: a
+	// Listener, a func(event any, args ...any) error closure, or a
+	// func(*SomeEvent) error closure. At least one listener is required.
+	Listeners []any
+}
+
 // Result aggregates the errors returned by the listeners of a single dispatch.
 type Result interface {
 	// Error returns all the listener errors joined into one, or nil when none failed.
