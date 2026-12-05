@@ -604,6 +604,10 @@ func (r *Application) configureEventListeners() {
 	}
 
 	for _, registration := range registrations {
+		if len(registration.Listeners) == 0 {
+			color.Errorln(errors.EventListenersMissing.Args(registration.Events))
+			continue
+		}
 		// Listen normalizes every accepted form, so WithEventListeners accepts
 		// exactly what facades.Event().Listen accepts.
 		if err := eventFacade.Listen(registration.Events, registration.Listeners...); err != nil {

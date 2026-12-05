@@ -443,12 +443,19 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 		s.SetupTest()
 
 		listener := mocksevent.NewListener(s.T())
+		deprecatedEvent := mocksevent.NewEvent(s.T())
+		eventToListeners := map[event.Event][]event.Listener{deprecatedEvent: {listener}}
+
 		eventFacade := mocksevent.NewInstance(s.T())
-		eventFacade.EXPECT().Listen("order.shipped", listener).Return(nil).Once()
-		eventFacade.EXPECT().Listen("user.*", listener).Return(nil).Once()
+		register := eventFacade.EXPECT().Register(eventToListeners).Return().Once()
+		first := eventFacade.EXPECT().Listen("order.shipped", listener).Return(nil).Once().NotBefore(register)
+		eventFacade.EXPECT().Listen("user.*", listener).Return(nil).Once().NotBefore(first)
 		s.app.Instance(binding.Event, eventFacade)
 
 		builder := NewApplicationBuilder(s.app)
+		builder.eventToListeners = func() map[event.Event][]event.Listener {
+			return eventToListeners
+		}
 		builder.eventListeners = func() []event.Registration {
 			return []event.Registration{
 				{Events: "order.shipped", Listeners: []any{listener}},
@@ -463,14 +470,17 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 	s.Run("a registration error is reported and Build keeps going", func() {
 		s.SetupTest()
 
+		listener := mocksevent.NewListener(s.T())
 		eventFacade := mocksevent.NewInstance(s.T())
 		eventFacade.EXPECT().Listen("order.shipped", "not a listener").Return(errors.New("boom")).Once()
+		eventFacade.EXPECT().Listen("user.*", listener).Return(nil).Once()
 		s.app.Instance(binding.Event, eventFacade)
 
 		builder := NewApplicationBuilder(s.app)
 		builder.eventListeners = func() []event.Registration {
 			return []event.Registration{
 				{Events: "order.shipped", Listeners: []any{"not a listener"}},
+				{Events: "user.*", Listeners: []any{listener}},
 			}
 		}
 		s.app.builder = builder
@@ -480,6 +490,25 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 		})
 
 		s.Contains(output, "failed to register event listeners: boom")
+	})
+
+	s.Run("a registration without listeners is reported", func() {
+		s.SetupTest()
+
+		eventFacade := mocksevent.NewInstance(s.T())
+		s.app.Instance(binding.Event, eventFacade)
+
+		builder := NewApplicationBuilder(s.app)
+		builder.eventListeners = func() []event.Registration {
+			return []event.Registration{{Events: "order.shipped"}}
+		}
+		s.app.builder = builder
+
+		output := color.CaptureOutput(func(io.Writer) {
+			s.app.configureEventListeners()
+		})
+
+		s.Contains(output, "listeners for event order.shipped are required")
 	})
 
 	s.Run("no event facade is reported once", func() {

@@ -75,7 +75,7 @@ type ProvidesJobs interface {
 }
 
 // ProvidesEvents contributes listeners, merged per event with the deprecated
-// WithEvents. New code registers listeners with WithEventListeners or Listen.
+// WithEvents. Modules register new listeners with facades.Event().Listen in Boot.
 type ProvidesEvents interface {
 	Events() map[event.Event][]event.Listener
 }
