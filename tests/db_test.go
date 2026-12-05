@@ -13,6 +13,7 @@ import (
 	"github.com/goravel/framework/contracts/database"
 	"github.com/goravel/framework/contracts/database/db"
 	databasedb "github.com/goravel/framework/database/db"
+	databasegorm "github.com/goravel/framework/database/gorm"
 	"github.com/goravel/framework/errors"
 	mocksconfig "github.com/goravel/framework/mocks/config"
 	"github.com/goravel/framework/support/carbon"
@@ -25,6 +26,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
+	"gorm.io/gorm"
 )
 
 type DBTestSuite struct {
@@ -2613,6 +2615,130 @@ func TestConnection_ConcurrentRace(t *testing.T) {
 
 	if first == nil {
 		t.Fatal("no goroutine obtained a result from Connection")
+	}
+}
+
+// preparedProduct is a local model because Product implements Connection(), which
+// would resolve a second, unmocked connection named "sqlite".
+type preparedProduct struct {
+	Model
+	SoftDeletes
+	Name string
+}
+
+// prepareStmtConfig is the prepared statement part of the GORM config.
+type prepareStmtConfig struct {
+	PrepareStmt        bool
+	PrepareStmtMaxSize int
+	PrepareStmtTTL     time.Duration
+}
+
+func TestDB_PrepareStmt(t *testing.T) {
+	tests := []struct {
+		name         string
+		newTestQuery func(builder *TestQueryBuilder) *TestQuery
+	}{
+		{
+			name:         "sqlite",
+			newTestQuery: func(builder *TestQueryBuilder) *TestQuery { return builder.Sqlite("", false) },
+		},
+		{
+			name:         "postgres",
+			newTestQuery: func(builder *TestQueryBuilder) *TestQuery { return builder.Postgres("", false) },
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testQuery := tt.newTestQuery(NewTestQueryBuilder().WithPrepareStmt())
+			if tt.name == "sqlite" {
+				docker, err := testQuery.Driver().Docker()
+				require.NoError(t, err)
+				t.Cleanup(func() { require.NoError(t, docker.Shutdown()) })
+			}
+
+			gormQuery, ok := testQuery.Query().(*databasegorm.Query)
+			require.True(t, ok)
+			instance := gormQuery.Instance()
+			assert.Equal(t, prepareStmtConfig{PrepareStmt: true, PrepareStmtMaxSize: 1000, PrepareStmtTTL: time.Hour}, prepareStmtConfig{
+				PrepareStmt:        instance.PrepareStmt,
+				PrepareStmtMaxSize: instance.PrepareStmtMaxSize,
+				PrepareStmtTTL:     instance.PrepareStmtTTL,
+			})
+			require.IsType(t, &gorm.PreparedStmtDB{}, instance.ConnPool)
+			cache := instance.ConnPool.(*gorm.PreparedStmtDB)
+
+			testQuery.CreateTable(TestTableProducts)
+
+			// Read through the ORM: the DB facade runs SQL through SQLx and bypasses the cache.
+			query := testQuery.Query().Table("products")
+			require.NoError(t, query.Create(&preparedProduct{Name: "prepared"}))
+
+			var created preparedProduct
+			require.NoError(t, query.Where("name", "prepared").First(&created))
+			require.NotZero(t, created.ID)
+
+			want := preparedProduct{Model: Model{ID: created.ID}, Name: "prepared"}
+			for range 2 {
+				var got preparedProduct
+				require.NoError(t, query.Where("name", "prepared").First(&got))
+
+				// Timestamps are set by the database, so they are not part of the comparison.
+				got.Timestamps = Timestamps{}
+				assert.Equal(t, want, got)
+			}
+
+			assert.NotEmpty(t, cache.Stmts.Keys())
+		})
+	}
+}
+
+func TestDB_PrepareStmt_ReadWrite(t *testing.T) {
+	tests := []struct {
+		name          string
+		newTestQueries func(builder *TestQueryBuilder) map[string]*TestQuery
+	}{
+		{
+			name:          "sqlite",
+			newTestQueries: func(builder *TestQueryBuilder) map[string]*TestQuery { return builder.SqliteWithReadWrite() },
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dbs := tt.newTestQueries(NewTestQueryBuilder().WithPrepareStmt())
+			defer func() {
+				for _, name := range []string{"read", "write"} {
+					docker, err := dbs[name].Driver().Docker()
+					assert.NoError(t, err)
+					assert.NoError(t, docker.Shutdown())
+				}
+			}()
+
+			dbs["read"].CreateTable(TestTableProducts)
+			dbs["write"].CreateTable(TestTableProducts)
+
+			gormQuery, ok := dbs["mix"].Query().(*databasegorm.Query)
+			require.True(t, ok)
+			instance := gormQuery.Instance()
+			assert.Equal(t, prepareStmtConfig{PrepareStmt: true, PrepareStmtMaxSize: 1000, PrepareStmtTTL: time.Hour}, prepareStmtConfig{
+				PrepareStmt:        instance.PrepareStmt,
+				PrepareStmtMaxSize: instance.PrepareStmtMaxSize,
+				PrepareStmtTTL:     instance.PrepareStmtTTL,
+			})
+
+			// The write goes to the write database and the read to the read database, which stays empty.
+			query := dbs["mix"].Query().Table("products")
+			require.NoError(t, query.Create(&preparedProduct{Name: "prepared"}))
+
+			var got preparedProduct
+			require.NoError(t, query.Where("name", "prepared").First(&got))
+			assert.Zero(t, got.ID)
+
+			var written preparedProduct
+			require.NoError(t, dbs["write"].Query().Table("products").Where("name", "prepared").First(&written))
+			assert.NotZero(t, written.ID)
+		})
 	}
 }
 

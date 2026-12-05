@@ -8,15 +8,17 @@ import (
 
 	contractsauthaccess "github.com/goravel/framework/contracts/auth/access"
 	contractsbinding "github.com/goravel/framework/contracts/binding"
+	contractscache "github.com/goravel/framework/contracts/cache"
 	contractsconsole "github.com/goravel/framework/contracts/console"
+	contractsorm "github.com/goravel/framework/contracts/database/orm"
 	contractsfoundation "github.com/goravel/framework/contracts/foundation"
 	frameworkerrors "github.com/goravel/framework/errors"
 	mockscache "github.com/goravel/framework/mocks/cache"
 	mocksconfig "github.com/goravel/framework/mocks/config"
+	mocksorm "github.com/goravel/framework/mocks/database/orm"
 	mocksfoundation "github.com/goravel/framework/mocks/foundation"
 	mockshttp "github.com/goravel/framework/mocks/http"
 	mockslog "github.com/goravel/framework/mocks/log"
-	mocksorm "github.com/goravel/framework/mocks/database/orm"
 	mockssession "github.com/goravel/framework/mocks/session"
 	"github.com/goravel/framework/support/binding"
 )
@@ -47,7 +49,13 @@ func TestAuthServiceProviderRegister(t *testing.T) {
 		gateCallback = callback
 	}).Once()
 
+	previousApp := registeredApp
+	t.Cleanup(func() {
+		registeredApp = previousApp
+	})
+
 	provider.Register(app)
+	assert.Same(t, app, registeredApp)
 	assert.NotNil(t, authCallback)
 	assert.NotNil(t, gateCallback)
 
@@ -96,11 +104,7 @@ func TestAuthServiceProviderRegister(t *testing.T) {
 		ctx := mockshttp.NewContext(t)
 		request := mockshttp.NewContextRequest(t)
 		session := mockssession.NewSession(t)
-		originOrmFacade := ormFacade
-		ormFacade = mocksorm.NewOrm(t)
-		t.Cleanup(func() {
-			ormFacade = originOrmFacade
-		})
+		useApplication(t).EXPECT().MakeOrm().Return(mocksorm.NewOrm(t)).Once()
 
 		callbackApp.EXPECT().MakeConfig().Return(config).Once()
 		callbackApp.EXPECT().MakeLog().Return(log).Once()
@@ -134,18 +138,9 @@ func TestAuthServiceProviderBoot(t *testing.T) {
 	// This test mutates package-level facades and should not run in parallel.
 	provider := &ServiceProvider{}
 	app := mocksfoundation.NewApplication(t)
-	cache := mockscache.NewCache(t)
 	config := mocksconfig.NewConfig(t)
 	orm := mocksorm.NewOrm(t)
 
-	originCacheFacade := cacheFacade
-	originOrmFacade := ormFacade
-	t.Cleanup(func() {
-		cacheFacade = originCacheFacade
-		ormFacade = originOrmFacade
-	})
-
-	app.EXPECT().MakeCache().Return(cache).Once()
 	app.EXPECT().MakeOrm().Return(orm).Once()
 	app.EXPECT().MakeConfig().Return(config).Once()
 	app.EXPECT().Commands(mock.MatchedBy(func(commands []contractsconsole.Command) bool {
@@ -164,7 +159,83 @@ func TestAuthServiceProviderBoot(t *testing.T) {
 	})).Once()
 
 	provider.Boot(app)
+}
 
-	assert.Same(t, cache, cacheFacade)
-	assert.Same(t, orm, ormFacade)
+func TestMakeCache(t *testing.T) {
+	first := mockscache.NewCache(t)
+	second := mockscache.NewCache(t)
+	mockApp := mocksfoundation.NewApplication(t)
+	mockApp.EXPECT().MakeCache().Return(first).Once()
+	mockApp.EXPECT().MakeCache().Return(second).Once()
+
+	tests := []struct {
+		name string
+		app  contractsfoundation.Application
+		want []contractscache.Cache
+	}{
+		{name: "returns nil when the provider never registered", want: []contractscache.Cache{nil, nil}},
+		{name: "resolves the new instance after the binding is dropped", app: mockApp, want: []contractscache.Cache{first, second}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			previousApp := registeredApp
+			t.Cleanup(func() {
+				registeredApp = previousApp
+			})
+			registeredApp = tt.app
+
+			got := []contractscache.Cache{makeCache(), makeCache()}
+
+			for i := range tt.want {
+				assert.True(t, tt.want[i] == got[i], "call %d returned the wrong instance", i+1)
+			}
+		})
+	}
+}
+
+func TestMakeOrm(t *testing.T) {
+	first := mocksorm.NewOrm(t)
+	second := mocksorm.NewOrm(t)
+	mockApp := mocksfoundation.NewApplication(t)
+	mockApp.EXPECT().MakeOrm().Return(first).Once()
+	mockApp.EXPECT().MakeOrm().Return(second).Once()
+
+	tests := []struct {
+		name string
+		app  contractsfoundation.Application
+		want []contractsorm.Orm
+	}{
+		{name: "returns nil when the provider never registered", want: []contractsorm.Orm{nil, nil}},
+		{name: "resolves the new instance after the binding is dropped", app: mockApp, want: []contractsorm.Orm{first, second}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			previousApp := registeredApp
+			t.Cleanup(func() {
+				registeredApp = previousApp
+			})
+			registeredApp = tt.app
+
+			got := []contractsorm.Orm{makeOrm(), makeOrm()}
+
+			for i := range tt.want {
+				assert.True(t, tt.want[i] == got[i], "call %d returned the wrong instance", i+1)
+			}
+		})
+	}
+}
+
+func useApplication(t *testing.T) *mocksfoundation.Application {
+	t.Helper()
+
+	previousApp := registeredApp
+	mockApp := mocksfoundation.NewApplication(t)
+	registeredApp = mockApp
+	t.Cleanup(func() {
+		registeredApp = previousApp
+	})
+
+	return mockApp
 }

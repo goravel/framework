@@ -52,10 +52,17 @@ func BuildGorm(config config.Config, logger logger.Interface, pool database.Pool
 		return c.db, c.instrument, nil
 	}
 
+	prepareStmt := config.GetBool("database.prepare_stmt.enabled", false)
+	prepareStmtMaxSize := config.GetInt("database.prepare_stmt.max_size", 1000)
+	prepareStmtTTL := config.GetInt("database.prepare_stmt.ttl", 3600)
+
 	gormConfig := &gorm.Config{
 		DisableAutomaticPing:                     true,
 		DisableForeignKeyConstraintWhenMigrating: true,
 		SkipDefaultTransaction:                   true,
+		PrepareStmt:                              prepareStmt,
+		PrepareStmtMaxSize:                       prepareStmtMaxSize,
+		PrepareStmtTTL:                           time.Duration(prepareStmtTTL) * time.Second,
 		Logger:                                   logger,
 		NowFunc: func() time.Time {
 			return carbon.Now().StdTime()
@@ -167,6 +174,8 @@ func drainConnections() []cachedConnection {
 
 // ResetConnections drops the cached connections and unregisters their telemetry,
 // leaving the pools open for callers that may still hold the *gorm.DB.
+//
+// Deprecated: Orm.Fresh no longer calls it. Use CloseConnections, which also closes the pools.
 func ResetConnections() {
 	for _, cached := range drainConnections() {
 		cached.instrument.Shutdown()

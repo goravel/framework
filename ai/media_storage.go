@@ -45,7 +45,8 @@ func normalizeStoreTargetPath(targetPath string, pathErrors storePathErrors) (st
 }
 
 func storeContent(content []byte, name, path, disk string, nameRequired error) (string, error) {
-	if storageFacade == nil {
+	storage := makeStorage()
+	if storage == nil {
 		return "", errors.StorageFacadeNotSet
 	}
 	if name == "" {
@@ -57,9 +58,9 @@ func storeContent(content []byte, name, path, disk string, nameRequired error) (
 		resolvedPath = pathpkg.Join(path, name)
 	}
 
-	driver := contractsfilesystem.Driver(storageFacade)
+	driver := contractsfilesystem.Driver(storage)
 	if disk != "" {
-		driver = storageFacade.Disk(disk)
+		driver = storage.Disk(disk)
 	}
 
 	if err := driver.Put(resolvedPath, string(content)); err != nil {

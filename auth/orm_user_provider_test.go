@@ -10,10 +10,12 @@ import (
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/errors"
 	mocksorm "github.com/goravel/framework/mocks/database/orm"
+	mocksfoundation "github.com/goravel/framework/mocks/foundation"
 )
 
 type OrmUserProviderTestSuite struct {
 	suite.Suite
+	mockApp     *mocksfoundation.Application
 	mockContext http.Context
 	mockOrm     *mocksorm.Orm
 	mockDB      *mocksorm.Query
@@ -29,7 +31,8 @@ func (s *OrmUserProviderTestSuite) SetupTest() {
 	s.mockOrm = mocksorm.NewOrm(s.T())
 	s.mockDB = mocksorm.NewQuery(s.T())
 
-	ormFacade = s.mockOrm
+	s.mockApp = useApplication(s.T())
+	s.mockApp.EXPECT().MakeOrm().Return(s.mockOrm).Once()
 
 	provider, err := NewOrmUserProvider(s.mockContext)
 	s.Require().Nil(err)
@@ -37,7 +40,7 @@ func (s *OrmUserProviderTestSuite) SetupTest() {
 }
 
 func (s *OrmUserProviderTestSuite) TestNewOrmUserProvider_WithNilOrmFacade() {
-	ormFacade = nil
+	s.mockApp.EXPECT().MakeOrm().Return(nil).Once()
 	provider, err := NewOrmUserProvider(s.mockContext)
 	s.Nil(provider)
 	s.ErrorIs(err, errors.OrmFacadeNotSet)

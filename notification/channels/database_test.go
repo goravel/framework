@@ -8,7 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 
+	contractsorm "github.com/goravel/framework/contracts/database/orm"
 	contractsnotification "github.com/goravel/framework/contracts/notification"
+	frameworkerrors "github.com/goravel/framework/errors"
 	mocksorm "github.com/goravel/framework/mocks/database/orm"
 	"github.com/goravel/framework/notification/channels"
 )
@@ -309,6 +311,43 @@ func TestDatabaseChannel_Resolve_ReturnsError_WhenDataNotMarshalable(t *testing.
 	_, _, err := ch.Resolve(&dbNotifiable{id: "1"}, unmarshalableNotification{})
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to marshal payload")
+}
+
+func TestDatabaseChannel_Send_OrmResolver(t *testing.T) {
+	query := mocksorm.NewQuery(t)
+	query.EXPECT().Create(mock.MatchedBy(func(r *channels.DatabaseNotificationModel) bool {
+		return r.NotifiableID == "42"
+	})).Return(nil).Once()
+
+	resolved := mocksorm.NewOrm(t)
+	resolved.EXPECT().Query().Return(query).Once()
+
+	tests := []struct {
+		name        string
+		resolved    contractsorm.Orm
+		expectError error
+	}{
+		{
+			name:     "resolver supplies the Orm",
+			resolved: resolved,
+		},
+		{
+			name:        "resolver returns nil",
+			expectError: frameworkerrors.OrmFacadeNotSet.SetModule(frameworkerrors.ModuleNotification),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ch := channels.NewDatabaseChannel(mocksorm.NewOrm(t), channels.WithDatabaseOrmResolver(func() contractsorm.Orm {
+				return tt.resolved
+			}))
+
+			err := ch.Send(&dbNotifiable{id: "42"}, &dbNotification{})
+
+			assert.Equal(t, tt.expectError, err)
+		})
+	}
 }
 
 // ---- Deliver-specific branch coverage ----

@@ -195,13 +195,14 @@ func fromPath(kind contractsai.AttachmentKind, path string, metadata contractsai
 
 func fromStorage(kind contractsai.AttachmentKind, path string, metadata contractsai.AttachmentOptions) contractsai.Attachment {
 	return newAttachment(kind, func(ctx context.Context) ([]byte, string, string, error) {
-		if storageFacade == nil {
+		storage := makeStorage()
+		if storage == nil {
 			return nil, "", "", errors.StorageFacadeNotSet
 		}
 
-		var driver contractsfilesystem.Driver = storageFacade
+		var driver contractsfilesystem.Driver = storage
 		if metadata.Disk != "" {
-			driver = storageFacade.Disk(metadata.Disk)
+			driver = storage.Disk(metadata.Disk)
 		}
 		driver = driver.WithContext(ctx)
 
@@ -221,11 +222,12 @@ func fromStorage(kind contractsai.AttachmentKind, path string, metadata contract
 
 func fromURL(kind contractsai.AttachmentKind, rawURL string, metadata contractsai.AttachmentOptions) contractsai.Attachment {
 	return newAttachment(kind, func(ctx context.Context) ([]byte, string, string, error) {
-		if httpFacade == nil {
+		factory := makeHttp()
+		if factory == nil {
 			return nil, "", "", errors.HttpFacadeNotSet
 		}
 
-		response, err := httpFacade.WithContext(ctx).Get(rawURL)
+		response, err := factory.WithContext(ctx).Get(rawURL)
 		if err != nil {
 			return nil, "", "", err
 		}
@@ -282,11 +284,12 @@ func fromID(kind contractsai.AttachmentKind, id string) contractsai.ProviderFile
 }
 
 func resolveApplication() (*Application, error) {
-	if aiFacade == nil {
+	facade := makeAI()
+	if facade == nil {
 		return nil, errors.AIFacadeNotSet
 	}
 
-	application, ok := aiFacade.(*Application)
+	application, ok := facade.(*Application)
 	if !ok {
 		return nil, errors.AIFacadeNotSet
 	}

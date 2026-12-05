@@ -4,10 +4,13 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	contractsdatabase "github.com/goravel/framework/contracts/database"
 	contractsdriver "github.com/goravel/framework/contracts/database/driver"
+	contractsorm "github.com/goravel/framework/contracts/database/orm"
 	contractsschema "github.com/goravel/framework/contracts/database/schema"
 	mocksconfig "github.com/goravel/framework/mocks/config"
 	mocksdriver "github.com/goravel/framework/mocks/database/driver"
@@ -291,6 +294,234 @@ func getSchema() *Schema {
 		Models: defaultModels(),
 	})
 	return schema
+}
+
+func TestSchema_Orm(t *testing.T) {
+	resolverOption := func(resolve func() contractsorm.Orm) []Option {
+		return []Option{WithOrmResolver(resolve)}
+	}
+
+	tests := []struct {
+		name      string
+		options   func(resolve func() contractsorm.Orm) []Option
+		switchTo  []string
+		expectOrm string
+	}{
+		{
+			name:      "uses the built Orm without a resolver",
+			options:   func(func() contractsorm.Orm) []Option { return nil },
+			expectOrm: "built",
+		},
+		{
+			name:      "uses the built Orm with a nil resolver",
+			options:   func(func() contractsorm.Orm) []Option { return []Option{WithOrmResolver(nil)} },
+			expectOrm: "built",
+		},
+		{
+			name:      "resolves the Orm replaced by Fresh",
+			options:   resolverOption,
+			expectOrm: "fresh",
+		},
+		{
+			name:      "derives a switched connection from the Orm replaced by Fresh",
+			options:   resolverOption,
+			switchTo:  []string{"analytics"},
+			expectOrm: "analytics",
+		},
+		{
+			name:      "resolves the Orm again after switching back to the built connection",
+			options:   resolverOption,
+			switchTo:  []string{"analytics", "primary"},
+			expectOrm: "fresh",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			orms := map[string]*mocksorm.Orm{
+				"built":     mocksorm.NewOrm(t),
+				"fresh":     mocksorm.NewOrm(t),
+				"analytics": mocksorm.NewOrm(t),
+				"primary":   mocksorm.NewOrm(t),
+			}
+			mockConfig := mocksconfig.NewConfig(t)
+			newDriver := func() *mocksdriver.Driver {
+				mockDriver := mocksdriver.NewDriver(t)
+				mockDriver.EXPECT().Pool().Return(contractsdatabase.Pool{Writers: []contractsdatabase.Config{{}}}).Once()
+				mockDriver.EXPECT().Grammar().Return(nil).Once()
+				mockDriver.EXPECT().Processor().Return(nil).Once()
+
+				return mockDriver
+			}
+
+			for _, name := range tt.switchTo {
+				mockDriver := newDriver()
+				mockConfig.EXPECT().Get("database.connections." + name + ".via").Return(func() (contractsdriver.Driver, error) {
+					return mockDriver, nil
+				}).Once()
+				orms["fresh"].EXPECT().Connection(name).Return(orms[name]).Once()
+				orms["fresh"].EXPECT().Name().Return("primary").Once()
+				orms[name].EXPECT().Name().Return(name).Once()
+			}
+
+			schema, err := NewSchema(mockConfig, nil, orms["built"], newDriver(), nil, tt.options(func() contractsorm.Orm {
+				return orms["fresh"]
+			})...)
+			require.NoError(t, err)
+
+			for _, name := range tt.switchTo {
+				schema.SetConnection(name)
+			}
+
+			assert.Same(t, orms[tt.expectOrm], schema.Orm())
+		})
+	}
+}
+
+func TestSchema_GetOrm(t *testing.T) {
+	// The transaction callback is a runtime closure that cannot be compared, so the rows only verify
+	// which Orm runs the transaction.
+	anyTransaction := mock.MatchedBy(func(func(contractsorm.Query) error) bool { return true })
+	// expectScan expects a raw query scanned into dest through the Orm.
+	expectScan := func(orm *mocksorm.Orm, query *mocksorm.Query, sql string, dest any) {
+		orm.EXPECT().Query().Return(query).Once()
+		query.EXPECT().Raw(sql).Return(query).Once()
+		query.EXPECT().Scan(dest).Return(nil).Once()
+	}
+
+	tests := []struct {
+		name   string
+		expect func(orm *mocksorm.Orm, query *mocksorm.Query, grammar *mocksdriver.Grammar, processor *mocksdriver.Processor)
+		call   func(schema *Schema) error
+	}{
+		{
+			name: "DropAllTables",
+			expect: func(orm *mocksorm.Orm, query *mocksorm.Query, grammar *mocksdriver.Grammar, _ *mocksdriver.Processor) {
+				orm.EXPECT().DatabaseName().Return("db").Once()
+				grammar.EXPECT().CompileTables("db").Return("tables").Once()
+				expectScan(orm, query, "tables", new([]contractsdriver.Table))
+				grammar.EXPECT().CompileDropAllTables("", []contractsdriver.Table(nil)).Return([]string{"drop"}).Once()
+				orm.EXPECT().Transaction(anyTransaction).Return(nil).Once()
+			},
+			call: func(schema *Schema) error { return schema.DropAllTables() },
+		},
+		{
+			name: "DropAllTypes",
+			expect: func(orm *mocksorm.Orm, query *mocksorm.Query, grammar *mocksdriver.Grammar, processor *mocksdriver.Processor) {
+				grammar.EXPECT().CompileTypes().Return("types").Once()
+				expectScan(orm, query, "types", new([]contractsdriver.Type))
+				processor.EXPECT().ProcessTypes([]contractsdriver.Type(nil)).Return(nil).Once()
+				orm.EXPECT().Transaction(anyTransaction).Return(nil).Once()
+			},
+			call: func(schema *Schema) error { return schema.DropAllTypes() },
+		},
+		{
+			name: "DropAllViews",
+			expect: func(orm *mocksorm.Orm, query *mocksorm.Query, grammar *mocksdriver.Grammar, _ *mocksdriver.Processor) {
+				orm.EXPECT().DatabaseName().Return("db").Once()
+				grammar.EXPECT().CompileViews("db").Return("views").Once()
+				expectScan(orm, query, "views", new([]contractsdriver.View))
+				grammar.EXPECT().CompileDropAllViews("", []contractsdriver.View(nil)).Return([]string{"drop"}).Once()
+				orm.EXPECT().Transaction(anyTransaction).Return(nil).Once()
+			},
+			call: func(schema *Schema) error { return schema.DropAllViews() },
+		},
+		{
+			name: "GetColumns",
+			expect: func(orm *mocksorm.Orm, query *mocksorm.Query, grammar *mocksdriver.Grammar, processor *mocksdriver.Processor) {
+				grammar.EXPECT().CompileColumns("", "users").Return("columns", nil).Once()
+				expectScan(orm, query, "columns", new([]contractsdriver.DBColumn))
+				processor.EXPECT().ProcessColumns([]contractsdriver.DBColumn(nil)).Return(nil).Once()
+			},
+			call: func(schema *Schema) error {
+				_, err := schema.GetColumns("users")
+
+				return err
+			},
+		},
+		{
+			name: "GetForeignKeys",
+			expect: func(orm *mocksorm.Orm, query *mocksorm.Query, grammar *mocksdriver.Grammar, processor *mocksdriver.Processor) {
+				grammar.EXPECT().CompileForeignKeys("", "users").Return("foreign keys").Once()
+				expectScan(orm, query, "foreign keys", new([]contractsdriver.DBForeignKey))
+				processor.EXPECT().ProcessForeignKeys([]contractsdriver.DBForeignKey(nil)).Return(nil).Once()
+			},
+			call: func(schema *Schema) error {
+				_, err := schema.GetForeignKeys("users")
+
+				return err
+			},
+		},
+		{
+			name: "GetIndexes",
+			expect: func(orm *mocksorm.Orm, query *mocksorm.Query, grammar *mocksdriver.Grammar, processor *mocksdriver.Processor) {
+				grammar.EXPECT().CompileIndexes("", "users").Return("indexes", nil).Once()
+				expectScan(orm, query, "indexes", new([]contractsdriver.DBIndex))
+				processor.EXPECT().ProcessIndexes([]contractsdriver.DBIndex(nil)).Return(nil).Once()
+			},
+			call: func(schema *Schema) error {
+				_, err := schema.GetIndexes("users")
+
+				return err
+			},
+		},
+		{
+			name: "Prune",
+			expect: func(orm *mocksorm.Orm, query *mocksorm.Query, grammar *mocksdriver.Grammar, _ *mocksdriver.Processor) {
+				orm.EXPECT().DatabaseName().Return("db").Once()
+				grammar.EXPECT().CompilePrune("db").Return("prune").Once()
+				orm.EXPECT().Query().Return(query).Once()
+				query.EXPECT().Exec("prune").Return(nil, nil).Once()
+			},
+			call: func(schema *Schema) error { return schema.Prune() },
+		},
+		{
+			name: "Sql",
+			expect: func(orm *mocksorm.Orm, query *mocksorm.Query, _ *mocksdriver.Grammar, _ *mocksdriver.Processor) {
+				orm.EXPECT().Query().Return(query).Once()
+				query.EXPECT().Exec("sql").Return(nil, nil).Once()
+			},
+			call: func(schema *Schema) error { return schema.Sql("sql") },
+		},
+		{
+			name: "Table in a transaction",
+			expect: func(orm *mocksorm.Orm, query *mocksorm.Query, grammar *mocksdriver.Grammar, _ *mocksdriver.Processor) {
+				orm.EXPECT().Query().Return(query).Times(2)
+				query.EXPECT().InTransaction().Return(true).Once()
+				grammar.EXPECT().GetAttributeCommands().Return(nil).Once()
+			},
+			call: func(schema *Schema) error {
+				return schema.Table("users", func(contractsschema.Blueprint) {})
+			},
+		},
+		{
+			name: "Table outside a transaction",
+			expect: func(orm *mocksorm.Orm, query *mocksorm.Query, _ *mocksdriver.Grammar, _ *mocksdriver.Processor) {
+				orm.EXPECT().Query().Return(query).Once()
+				query.EXPECT().InTransaction().Return(false).Once()
+				orm.EXPECT().Transaction(anyTransaction).Return(nil).Once()
+			},
+			call: func(schema *Schema) error {
+				return schema.Table("users", func(contractsschema.Blueprint) {})
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			orm := mocksorm.NewOrm(t)
+			grammar := mocksdriver.NewGrammar(t)
+			processor := mocksdriver.NewProcessor(t)
+			schema := &Schema{
+				grammar:    grammar,
+				processor:  processor,
+				resolveOrm: func() contractsorm.Orm { return orm },
+			}
+			tt.expect(orm, mocksorm.NewQuery(t), grammar, processor)
+
+			assert.NoError(t, tt.call(schema))
+		})
+	}
 }
 
 func TestGetModelName(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/goravel/framework/contracts/binding"
 	contractsfoundation "github.com/goravel/framework/contracts/foundation"
+	contractsnotification "github.com/goravel/framework/contracts/notification"
 	"github.com/goravel/framework/errors"
 	mocksorm "github.com/goravel/framework/mocks/database/orm"
 	mocksfoundation "github.com/goravel/framework/mocks/foundation"
@@ -123,6 +124,11 @@ func TestServiceProviderRegister(t *testing.T) {
 
 			assert.NoError(t, err)
 			assert.IsType(t, &Manager{}, instance)
+
+			// The database channel resolves the Orm through the application on every delivery.
+			callbackApp.EXPECT().MakeOrm().Return(nil).Once()
+			channel := instance.(*Manager).Channel(contractsnotification.ChannelDatabase).(contractsnotification.ResolvableChannel)
+			assert.Equal(t, errors.OrmFacadeNotSet.SetModule(errors.ModuleNotification), channel.Deliver("1", []byte("{}")))
 		}).Once()
 
 		provider.Register(app)

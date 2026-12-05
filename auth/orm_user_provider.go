@@ -17,7 +17,10 @@ type OrmUserProvider struct {
 	orm orm.Orm
 }
 
+// NewOrmUserProvider keeps the ORM facade it resolves for the provider's own
+// lifetime, so a caller must not keep the provider across Orm.Fresh.
 func NewOrmUserProvider(ctx http.Context) (contractsauth.UserProvider, error) {
+	ormFacade := makeOrm()
 	if ormFacade == nil {
 		return nil, errors.OrmFacadeNotSet.SetModule(errors.ModuleAuth)
 	}

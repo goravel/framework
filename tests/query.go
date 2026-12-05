@@ -124,10 +124,18 @@ func (r *TestQuery) WithSchema(schema string) {
 }
 
 type TestQueryBuilder struct {
+	prepareStmt bool
 }
 
 func NewTestQueryBuilder() *TestQueryBuilder {
 	return &TestQueryBuilder{}
+}
+
+// WithPrepareStmt makes the builder enable database.prepare_stmt.enabled on the queries it builds.
+func (r *TestQueryBuilder) WithPrepareStmt() *TestQueryBuilder {
+	r.prepareStmt = true
+
+	return r
 }
 
 func (r *TestQueryBuilder) All(prefix string, singular bool) map[string]*TestQuery {
@@ -220,6 +228,7 @@ func (r *TestQueryBuilder) Sqlite(prefix string, singular bool) *TestQuery {
 		panic(err)
 	}
 
+	r.mockPrepareStmt(mockConfig)
 	mockDatabaseConfig(mockConfig, database.Config{
 		Driver:     sqlite.Name,
 		Database:   docker.Config().Database,
@@ -332,6 +341,7 @@ func (r *TestQueryBuilder) single(driver, prefix, timezone string, singular bool
 		panic(err)
 	}
 
+	r.mockPrepareStmt(mockConfig)
 	mockDatabaseConfigWithoutWriteAndRead(mockConfig, database.Config{
 		Driver:     driver,
 		Host:       containerInstance.Config().Host,
@@ -449,6 +459,7 @@ func (r *TestQueryBuilder) mix(driver string, writeDatabaseConfig, readDatabaseC
 		})
 	}
 
+	r.mockPrepareStmt(mockConfig)
 	mockDatabaseConfigWithoutWriteAndRead(mockConfig, database.Config{
 		Driver:     driver,
 		Connection: connection,
@@ -464,4 +475,12 @@ func (r *TestQueryBuilder) mix(driver string, writeDatabaseConfig, readDatabaseC
 	}
 
 	return testQuery
+}
+
+// mockPrepareStmt registers the true value before the helpers register their false one:
+// testify matches the first expectation with calls left, so this true wins.
+func (r *TestQueryBuilder) mockPrepareStmt(mockConfig *mocksconfig.Config) {
+	if r.prepareStmt {
+		mockConfig.EXPECT().GetBool("database.prepare_stmt.enabled", false).Return(true).Once()
+	}
 }

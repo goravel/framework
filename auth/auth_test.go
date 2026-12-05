@@ -38,9 +38,10 @@ func (s *AuthTestSuite) SetupTest() {
 	s.mockDB = mocksorm.NewQuery(s.T())
 	s.mockLog = mockslog.NewLog(s.T())
 
-	cacheFacade = s.mockCache
+	mockApp := useApplication(s.T())
+	mockApp.EXPECT().MakeCache().Return(s.mockCache).Once()
+	mockApp.EXPECT().MakeOrm().Return(s.mockOrm).Once()
 	configFacade = s.mockConfig
-	ormFacade = s.mockOrm
 
 	s.mockConfig.EXPECT().GetString("auth.defaults.guard").Return("user").Once()
 

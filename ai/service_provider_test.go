@@ -10,12 +10,12 @@ import (
 	contractsai "github.com/goravel/framework/contracts/ai"
 	"github.com/goravel/framework/contracts/binding"
 	contractsconsole "github.com/goravel/framework/contracts/console"
-	contractsfilesystem "github.com/goravel/framework/contracts/filesystem"
 	contractsfoundation "github.com/goravel/framework/contracts/foundation"
-	contractshttpclient "github.com/goravel/framework/contracts/http/client"
 	mocksai "github.com/goravel/framework/mocks/ai"
 	mocksconfig "github.com/goravel/framework/mocks/config"
+	mocksfilesystem "github.com/goravel/framework/mocks/filesystem"
 	mocksfoundation "github.com/goravel/framework/mocks/foundation"
+	mockshttpclient "github.com/goravel/framework/mocks/http/client"
 )
 
 type ServiceProviderTestSuite struct {
@@ -45,6 +45,11 @@ func (s *ServiceProviderTestSuite) TestRegister() {
 	)
 
 	beforeEach := func() {
+		previousApp := registeredApp
+		s.T().Cleanup(func() {
+			registeredApp = previousApp
+		})
+
 		mockApp = mocksfoundation.NewApplication(s.T())
 		mockCallbackApp = mocksfoundation.NewApplication(s.T())
 		mockConfig = mocksconfig.NewConfig(s.T())
@@ -60,6 +65,7 @@ func (s *ServiceProviderTestSuite) TestRegister() {
 		})).Once()
 		provider.Register(mockApp)
 		s.Require().NotNil(callback)
+		s.True(registeredApp == mockApp, "Register must keep the application it receives")
 	}
 
 	tests := []struct {
@@ -119,14 +125,6 @@ func (s *ServiceProviderTestSuite) TestRegister() {
 func (s *ServiceProviderTestSuite) TestBoot() {
 	provider := &ServiceProvider{}
 	mockApp := mocksfoundation.NewApplication(s.T())
-	mockAI := mocksai.NewAI(s.T())
-	var storage contractsfilesystem.Storage
-	var httpFactory contractshttpclient.Factory
-
-	mockApp.EXPECT().MakeAI().Return(mockAI).Once()
-	mockApp.EXPECT().MakeStorage().Return(storage).Once()
-	mockApp.EXPECT().MakeHttp().Return(httpFactory).Once()
-
 	mockApp.EXPECT().Commands(mock.MatchedBy(func(commands []contractsconsole.Command) bool {
 		if len(commands) != 2 {
 			return false
@@ -144,4 +142,71 @@ func (s *ServiceProviderTestSuite) TestBoot() {
 	})).Once()
 
 	provider.Boot(mockApp)
+}
+
+func TestMakeFacades(t *testing.T) {
+	firstAI, secondAI := mocksai.NewAI(t), mocksai.NewAI(t)
+	firstStorage, secondStorage := mocksfilesystem.NewStorage(t), mocksfilesystem.NewStorage(t)
+	firstHTTP, secondHTTP := mockshttpclient.NewFactory(t), mockshttpclient.NewFactory(t)
+
+	tests := []struct {
+		name   string
+		expect func(t *testing.T)
+	}{
+		{
+			name: "returns nil when the provider never registered",
+			expect: func(t *testing.T) {
+				registeredApp = nil
+
+				assert.Nil(t, makeAI())
+				assert.Nil(t, makeStorage())
+				assert.Nil(t, makeHttp())
+			},
+		},
+		{
+			name: "resolves on every use",
+			expect: func(t *testing.T) {
+				app := useApplication(t)
+				app.EXPECT().MakeAI().Return(firstAI).Once()
+				app.EXPECT().MakeAI().Return(secondAI).Once()
+				app.EXPECT().MakeStorage().Return(firstStorage).Once()
+				app.EXPECT().MakeStorage().Return(secondStorage).Once()
+				app.EXPECT().MakeHttp().Return(firstHTTP).Once()
+				app.EXPECT().MakeHttp().Return(secondHTTP).Once()
+
+				assert.True(t, makeAI() == firstAI, "first makeAI call must return the first instance")
+				assert.True(t, makeAI() == secondAI, "second makeAI call must return the second instance")
+				assert.True(t, makeStorage() == firstStorage, "first makeStorage call must return the first instance")
+				assert.True(t, makeStorage() == secondStorage, "second makeStorage call must return the second instance")
+				assert.True(t, makeHttp() == firstHTTP, "first makeHttp call must return the first instance")
+				assert.True(t, makeHttp() == secondHTTP, "second makeHttp call must return the second instance")
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			previousApp := registeredApp
+			t.Cleanup(func() {
+				registeredApp = previousApp
+			})
+
+			tt.expect(t)
+		})
+	}
+}
+
+// useApplication registers a mock application for the test and restores the
+// previous one when it ends.
+func useApplication(t *testing.T) *mocksfoundation.Application {
+	t.Helper()
+
+	previousApp := registeredApp
+	app := mocksfoundation.NewApplication(t)
+	registeredApp = app
+	t.Cleanup(func() {
+		registeredApp = previousApp
+	})
+
+	return app
 }
