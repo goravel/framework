@@ -102,7 +102,28 @@ func (s *ApplicationBuilderTestSuite) TestWithCommands() {
 	s.Same(command, commands[0])
 }
 
+func (s *ApplicationBuilderTestSuite) TestWithEventListeners() {
+	registrations := []contractsevent.Registration{
+		{
+			Events:    "order.shipped",
+			Listeners: []any{func(evt any, args ...any) error { return nil }},
+		},
+	}
+
+	builder := s.builder.WithEventListeners(func() []contractsevent.Registration {
+		return registrations
+	})
+
+	s.NotNil(builder)
+	s.Require().NotNil(s.builder.eventListeners)
+	got := s.builder.eventListeners()
+	s.Len(got, 1)
+	s.Equal("order.shipped", got[0].Events)
+	s.Len(got[0].Listeners, 1)
+}
+
 func (s *ApplicationBuilderTestSuite) TestWithEvents() {
+	//nolint:staticcheck // The deprecated method is still supported.
 	builder := s.builder.WithEvents(func() map[contractsevent.Event][]contractsevent.Listener {
 		return nil
 	})

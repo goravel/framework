@@ -49,7 +49,15 @@ type ApplicationBuilder interface {
 	WithCommandsFilter(func() []string) ApplicationBuilder
 	// WithConfig sets a callback function to configure the application.
 	WithConfig(func()) ApplicationBuilder
+	// WithEventListeners registers listeners with the event module's Listen
+	// flow, so string names, wildcard patterns such as "user.*", Listener
+	// implementations and closures are all accepted. The callback runs once at
+	// Build() time, after every service provider has booted, so it may use
+	// facades. Registrations run in slice order, after the deprecated WithEvents.
+	WithEventListeners(func() []event.Registration) ApplicationBuilder
 	// WithEvents sets event listeners for the application.
+	//
+	// Deprecated: Use WithEventListeners instead, WithEvents will be removed in a future version.
 	WithEvents(func() map[event.Event][]event.Listener) ApplicationBuilder
 	// WithFilters sets the application's validation filters.
 	WithFilters(func() []validation.Filter) ApplicationBuilder

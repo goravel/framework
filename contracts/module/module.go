@@ -74,7 +74,8 @@ type ProvidesJobs interface {
 	Jobs() []queue.Job
 }
 
-// ProvidesEvents contributes listeners, merged per event with WithEvents.
+// ProvidesEvents contributes listeners, merged per event with the deprecated
+// WithEvents. New code registers listeners with WithEventListeners or Listen.
 type ProvidesEvents interface {
 	Events() map[event.Event][]event.Listener
 }

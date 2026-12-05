@@ -333,6 +333,54 @@ func (_c *ApplicationBuilder_WithConfig_Call) RunAndReturn(run func(func()) foun
 	return _c
 }
 
+// WithEventListeners provides a mock function with given fields: _a0
+func (_m *ApplicationBuilder) WithEventListeners(_a0 func() []event.Registration) foundation.ApplicationBuilder {
+	ret := _m.Called(_a0)
+
+	if len(ret) == 0 {
+		panic("no return value specified for WithEventListeners")
+	}
+
+	var r0 foundation.ApplicationBuilder
+	if rf, ok := ret.Get(0).(func(func() []event.Registration) foundation.ApplicationBuilder); ok {
+		r0 = rf(_a0)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(foundation.ApplicationBuilder)
+		}
+	}
+
+	return r0
+}
+
+// ApplicationBuilder_WithEventListeners_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'WithEventListeners'
+type ApplicationBuilder_WithEventListeners_Call struct {
+	*mock.Call
+}
+
+// WithEventListeners is a helper method to define mock.On call
+//   - _a0 func() []event.Registration
+func (_e *ApplicationBuilder_Expecter) WithEventListeners(_a0 interface{}) *ApplicationBuilder_WithEventListeners_Call {
+	return &ApplicationBuilder_WithEventListeners_Call{Call: _e.mock.On("WithEventListeners", _a0)}
+}
+
+func (_c *ApplicationBuilder_WithEventListeners_Call) Run(run func(_a0 func() []event.Registration)) *ApplicationBuilder_WithEventListeners_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(func() []event.Registration))
+	})
+	return _c
+}
+
+func (_c *ApplicationBuilder_WithEventListeners_Call) Return(_a0 foundation.ApplicationBuilder) *ApplicationBuilder_WithEventListeners_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *ApplicationBuilder_WithEventListeners_Call) RunAndReturn(run func(func() []event.Registration) foundation.ApplicationBuilder) *ApplicationBuilder_WithEventListeners_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // WithEvents provides a mock function with given fields: _a0
 func (_m *ApplicationBuilder) WithEvents(_a0 func() map[event.Event][]event.Listener) foundation.ApplicationBuilder {
 	ret := _m.Called(_a0)

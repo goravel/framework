@@ -139,6 +139,7 @@ var (
 	EventListenerNotPointer      = New("listener %s must be a non-nil pointer, a value listener can not be told apart from another of the same type")
 	EventListenerPanic           = New("listener of event %s panicked: %v")
 	EventListenerTypeMismatch    = New("listener of event %s expects %s, got %T")
+	EventListenersFailed         = New("failed to register event listeners: %v")
 	EventQueueDuplicateSignature = New("signature %s is already registered by another listener")
 	EventQueueMissingEvent       = New("queued listener %s received no event")
 	EventTooManyPayloads         = New("event %s received %d payloads, at most one is accepted")

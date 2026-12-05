@@ -34,6 +34,7 @@ import (
 	foundationjson "github.com/goravel/framework/foundation/json"
 	mocksconfig "github.com/goravel/framework/mocks/config"
 	mocksconsole "github.com/goravel/framework/mocks/console"
+	mocksevent "github.com/goravel/framework/mocks/event"
 	mocksfoundation "github.com/goravel/framework/mocks/foundation"
 	mocksroute "github.com/goravel/framework/mocks/route"
 	mocksview "github.com/goravel/framework/mocks/view"
@@ -418,6 +419,15 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners() {
 				s.app.configureEventListeners() // Should not panic
 			},
 		},
+		{
+			name: "with empty registrations",
+			setup: func() {
+				builder := NewApplicationBuilder(s.app)
+				builder.eventListeners = func() []event.Registration { return nil }
+				s.app.builder = builder
+				s.app.configureEventListeners() // Should not panic
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -426,6 +436,67 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners() {
 			tt.setup()
 		})
 	}
+}
+
+func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() {
+	s.Run("registrations reach Listen in order", func() {
+		s.SetupTest()
+
+		listener := mocksevent.NewListener(s.T())
+		eventFacade := mocksevent.NewInstance(s.T())
+		eventFacade.EXPECT().Listen("order.shipped", listener).Return(nil).Once()
+		eventFacade.EXPECT().Listen("user.*", listener).Return(nil).Once()
+		s.app.Instance(binding.Event, eventFacade)
+
+		builder := NewApplicationBuilder(s.app)
+		builder.eventListeners = func() []event.Registration {
+			return []event.Registration{
+				{Events: "order.shipped", Listeners: []any{listener}},
+				{Events: "user.*", Listeners: []any{listener}},
+			}
+		}
+		s.app.builder = builder
+
+		s.app.configureEventListeners()
+	})
+
+	s.Run("a registration error is reported and Build keeps going", func() {
+		s.SetupTest()
+
+		eventFacade := mocksevent.NewInstance(s.T())
+		eventFacade.EXPECT().Listen("order.shipped", "not a listener").Return(errors.New("boom")).Once()
+		s.app.Instance(binding.Event, eventFacade)
+
+		builder := NewApplicationBuilder(s.app)
+		builder.eventListeners = func() []event.Registration {
+			return []event.Registration{
+				{Events: "order.shipped", Listeners: []any{"not a listener"}},
+			}
+		}
+		s.app.builder = builder
+
+		output := color.CaptureOutput(func(io.Writer) {
+			s.app.configureEventListeners()
+		})
+
+		s.Contains(output, "failed to register event listeners: boom")
+	})
+
+	s.Run("no event facade is reported once", func() {
+		s.SetupTest()
+
+		builder := NewApplicationBuilder(s.app)
+		builder.eventListeners = func() []event.Registration {
+			return []event.Registration{{Events: "order.shipped"}}
+		}
+		s.app.builder = builder
+
+		output := color.CaptureOutput(func(io.Writer) {
+			s.app.configureEventListeners()
+		})
+
+		s.Contains(output, "Event facade not found")
+	})
 }
 
 func (s *ApplicationTestSuite) TestConfigureGrpc() {
