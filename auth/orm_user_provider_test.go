@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -64,7 +65,7 @@ func (s *OrmUserProviderTestSuite) TestRetriveByID() {
 	}
 	user := &User{}
 
-	s.mockOrm.EXPECT().WithContext(s.mockContext).Return(s.mockOrm).Once()
+	s.mockOrm.EXPECT().WithContext(s.mockContext.Context()).Return(s.mockOrm).Once()
 	s.mockOrm.EXPECT().Query().Return(s.mockDB).Once()
 	s.mockDB.EXPECT().FindOrFail(user, mock.Anything).Return(nil).Once()
 
@@ -79,10 +80,29 @@ func (s *OrmUserProviderTestSuite) TestRetriveByID_WithError() {
 	}
 	user := &User{}
 
-	s.mockOrm.EXPECT().WithContext(s.mockContext).Return(s.mockOrm).Once()
+	s.mockOrm.EXPECT().WithContext(s.mockContext.Context()).Return(s.mockOrm).Once()
 	s.mockOrm.EXPECT().Query().Return(s.mockDB).Once()
 	s.mockDB.EXPECT().FindOrFail(user, mock.Anything).Return(assert.AnError).Once()
 
 	err := s.provider.RetriveByID(user, 1)
 	s.EqualError(err, assert.AnError.Error())
+}
+
+func (s *OrmUserProviderTestSuite) TestRetriveByID_DoesNotPassHttpContext() {
+	type User struct {
+		ID uint `gorm:"primaryKey"`
+	}
+	user := &User{}
+
+	type contextKey struct{}
+	s.mockContext.WithContext(context.WithValue(context.Background(), contextKey{}, "value"))
+	s.mockOrm.EXPECT().WithContext(mock.MatchedBy(func(ctx context.Context) bool {
+		_, isHttpContext := ctx.(http.Context)
+
+		return !isHttpContext && ctx.Value(contextKey{}) == "value"
+	})).Return(s.mockOrm).Once()
+	s.mockOrm.EXPECT().Query().Return(s.mockDB).Once()
+	s.mockDB.EXPECT().FindOrFail(user, mock.Anything).Return(nil).Once()
+
+	s.Nil(s.provider.RetriveByID(user, 1))
 }
