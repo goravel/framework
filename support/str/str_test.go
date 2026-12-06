@@ -220,6 +220,10 @@ func (s *StringTestSuite) TestExcerpt() {
 		Omission: "(...)",
 		Radius:   5,
 	}).String())
+	// the radius counts characters, not bytes
+	s.Equal("...éééfoo", Of("ééééééfoo").Excerpt("foo", ExcerptOption{
+		Radius: 3,
+	}).String())
 }
 
 func (s *StringTestSuite) TestExplode() {
