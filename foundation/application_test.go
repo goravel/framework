@@ -458,8 +458,8 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 		}
 		builder.eventListeners = func() []event.Registration {
 			return []event.Registration{
-				{Events: "order.shipped", Listeners: []any{listener}},
-				{Events: "user.*", Listeners: []any{listener}},
+				event.On("order.shipped", listener),
+				event.On("user.*", listener),
 			}
 		}
 		s.app.builder = builder
@@ -479,8 +479,8 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 		builder := NewApplicationBuilder(s.app)
 		builder.eventListeners = func() []event.Registration {
 			return []event.Registration{
-				{Events: "order.shipped", Listeners: []any{"not a listener"}},
-				{Events: "user.*", Listeners: []any{listener}},
+				event.On("order.shipped", "not a listener"),
+				event.On("user.*", listener),
 			}
 		}
 		s.app.builder = builder
@@ -492,31 +492,38 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 		s.Contains(output, "failed to register event listeners: boom")
 	})
 
-	s.Run("a registration without listeners is reported", func() {
+	s.Run("the closure form reaches Listen", func() {
 		s.SetupTest()
 
+		// A single closure is a Listen events value, not a missing listener.
+		type orderShipped struct{}
+		fn := func(evt *orderShipped) error { return nil }
+
 		eventFacade := mocksevent.NewInstance(s.T())
+		// testify cannot compare func values, so match the form instead.
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(events any) bool {
+			registered, ok := events.(func(*orderShipped) error)
+
+			return ok && registered != nil
+		})).Return(nil).Once()
 		s.app.Instance(binding.Event, eventFacade)
 
 		builder := NewApplicationBuilder(s.app)
 		builder.eventListeners = func() []event.Registration {
-			return []event.Registration{{Events: "order.shipped"}}
+			return []event.Registration{event.On(fn)}
 		}
 		s.app.builder = builder
 
-		output := color.CaptureOutput(func(io.Writer) {
-			s.app.configureEventListeners()
-		})
-
-		s.Contains(output, "listeners for event order.shipped are required")
+		s.app.configureEventListeners()
 	})
 
 	s.Run("no event facade is reported once", func() {
 		s.SetupTest()
 
+		listener := mocksevent.NewListener(s.T())
 		builder := NewApplicationBuilder(s.app)
 		builder.eventListeners = func() []event.Registration {
-			return []event.Registration{{Events: "order.shipped"}}
+			return []event.Registration{event.On("order.shipped", listener)}
 		}
 		s.app.builder = builder
 

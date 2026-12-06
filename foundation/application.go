@@ -564,9 +564,9 @@ func (r *Application) configureModuleConfig() {
 }
 
 // configureEventListeners registers the listeners of the deprecated WithEvents
-// map, the module ProvidesEvents contributions and the WithEventListeners
-// registrations. It runs after every service provider has booted, so the event
-// and queue facades are available.
+// map, then the module ProvidesEvents and ProvidesEventListeners contributions,
+// then the WithEventListeners registrations. It runs after every service
+// provider has booted, so the event and queue facades are available.
 func (r *Application) configureEventListeners() {
 	// A copy: WithEvents may return the same map on every build.
 	eventToListeners := make(map[event.Event][]event.Listener)
@@ -580,10 +580,13 @@ func (r *Application) configureEventListeners() {
 		}
 	}
 
-	// One callback run per Build, the slice order is the registration order.
+	// Module registrations first, then the callback's, each in slice order.
 	var registrations []event.Registration
+	for _, module := range frameworkmodule.Providing[contractsmodule.ProvidesEventListeners](r.modules) {
+		registrations = append(registrations, module.EventListeners()...)
+	}
 	if r.builder.eventListeners != nil {
-		registrations = r.builder.eventListeners()
+		registrations = append(registrations, r.builder.eventListeners()...)
 	}
 
 	if len(eventToListeners) == 0 && len(registrations) == 0 {
@@ -604,13 +607,12 @@ func (r *Application) configureEventListeners() {
 	}
 
 	for _, registration := range registrations {
-		if len(registration.Listeners) == 0 {
-			color.Errorln(errors.EventListenersMissing.Args(registration.Events))
+		if registration == nil {
 			continue
 		}
 		// Listen normalizes every accepted form, so WithEventListeners accepts
 		// exactly what facades.Event().Listen accepts.
-		if err := eventFacade.Listen(registration.Events, registration.Listeners...); err != nil {
+		if err := registration(eventFacade); err != nil {
 			color.Errorln(errors.EventListenersFailed.Args(err))
 		}
 	}

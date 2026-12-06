@@ -162,6 +162,7 @@ func (r *Registry) Capabilities(module contractsmodule.Module) map[string]bool {
 		"commands":          implements[contractsmodule.ProvidesCommands](module),
 		"jobs":              implements[contractsmodule.ProvidesJobs](module),
 		"events":            implements[contractsmodule.ProvidesEvents](module),
+		"event-listeners":   implements[contractsmodule.ProvidesEventListeners](module),
 		"schedule":          implements[contractsmodule.ProvidesSchedule](module),
 		"views":             implements[contractsmodule.ProvidesViews](module),
 		"translations":      implements[contractsmodule.ProvidesTranslations](module),
