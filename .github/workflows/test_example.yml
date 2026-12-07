@@ -97,9 +97,9 @@ jobs:
 
       - name: Run tests
         working-directory: example
-        run: |
-          # Collector-less suites: otel v1.48 retries connection-refused for the
-          # exporter's 10s timeout on every app restart, so cap the budget at 1s.
-          OTEL_SHUTDOWN_TIMEOUT=1s go test -timeout 20m -skip 'TestTelemetry' ./tests ./tests/feature ./tests/services ./tests/telemetry
-          # The telemetry suites export to a live collector, so they keep the 15s default.
-          go test -timeout 20m -run 'TestTelemetry' ./tests/feature
+        env:
+          # otel v1.48 retries connection-refused for the exporter's 10s timeout
+          # on every app restart, while a live local collector flushes in well
+          # under 1s.
+          OTEL_SHUTDOWN_TIMEOUT: 1s
+        run: go test -timeout 20m ./tests/...
