@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
@@ -3848,6 +3849,75 @@ func makeFileHeader(t *testing.T, filename string, content []byte) *multipart.Fi
 }
 
 // ---- Database Rules Tests ----
+
+func TestDatabaseScalar(t *testing.T) {
+	type rawCode []byte
+	type sample struct{ A int }
+
+	tests := []struct {
+		name   string
+		value  any
+		want   any
+		wantOK bool
+	}{
+		{"nil", nil, nil, true},
+		{"true", true, "1", true},
+		{"false", false, "0", true},
+		{"string", "SAVE50", "SAVE50", true},
+		{"int", -42, "-42", true},
+		{"int64", int64(42), "42", true},
+		{"uint", uint(7), "7", true},
+		{"uint8", uint8(7), "7", true},
+		{"float32", float32(1.5), "1.5", true},
+		{"float64", float64(1.25), "1.25", true},
+		{"byte slice", []byte("SAVE50"), "SAVE50", true},
+		{"named byte slice", rawCode("SAVE50"), "SAVE50", true},
+		{"any slice", []any{1}, nil, false},
+		{"array", [2]int{1, 2}, nil, false},
+		{"map", map[string]any{"k": 1}, nil, false},
+		// A struct is neither converted nor rejected; it binds as it is.
+		{"unknown kind", sample{A: 1}, sample{A: 1}, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := databaseScalar(tt.value)
+			assert.Equal(t, tt.wantOK, ok)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestDatabaseRuleValues(t *testing.T) {
+	type rawCode []byte
+
+	tests := []struct {
+		name   string
+		value  any
+		want   []any
+		wantOK bool
+	}{
+		{"nil", nil, []any{nil}, true},
+		{"string", "SAVE50", []any{"SAVE50"}, true},
+		{"int", 0, []any{"0"}, true},
+		{"byte slice", []byte("SAVE50"), []any{"SAVE50"}, true},
+		{"named byte slice", rawCode("SAVE50"), []any{"SAVE50"}, true},
+		{"slice", []any{0, true, "x"}, []any{"0", "1", "x"}, true},
+		{"array", [2]any{"a", 1}, []any{"a", "1"}, true},
+		{"empty slice", []any{}, []any{}, true},
+		// One unsupported element drops the whole value, so the rule fails.
+		{"slice with unsupported element", []any{0, []any{1}}, nil, false},
+		{"map", map[string]any{"k": 1}, nil, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := databaseRuleValues(tt.value)
+			assert.Equal(t, tt.wantOK, ok)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
 
 type DBRulesTestSuite struct {
 	suite.Suite
