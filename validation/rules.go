@@ -537,6 +537,20 @@ func ruleProhibits(ctx *RuleContext) bool {
 	return true
 }
 
+// plainNumberRegex matches the decimal number syntax only. strconv.ParseFloat
+// also accepts "NaN", "Inf", "Infinity", hexadecimal floats ("0x1p4") and
+// underscores ("1_0"), which are not numbers in form input.
+var plainNumberRegex = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
+
+// parsePlainFloat parses s as a float, accepting only plain decimal syntax.
+func parsePlainFloat(s string) (float64, error) {
+	if !plainNumberRegex.MatchString(s) {
+		return 0, strconv.ErrSyntax
+	}
+
+	return strconv.ParseFloat(s, 64)
+}
+
 // ---- Type Rules ----
 
 func ruleString(ctx *RuleContext) bool {
@@ -566,6 +580,11 @@ func ruleInteger(ctx *RuleContext) bool {
 }
 
 func ruleNumeric(ctx *RuleContext) bool {
+	if str, ok := ctx.Value.(string); ok {
+		_, err := parsePlainFloat(strings.TrimSpace(str))
+		return err == nil
+	}
+
 	_, err := cast.ToFloat64E(ctx.Value)
 	return err == nil
 }
@@ -592,7 +611,7 @@ func ruleFloat(ctx *RuleContext) bool {
 	case float32, float64:
 		return true
 	case string:
-		_, err := strconv.ParseFloat(ctx.Value.(string), 64)
+		_, err := parsePlainFloat(ctx.Value.(string))
 		return err == nil
 	}
 	return false
@@ -858,7 +877,7 @@ func ruleDecimal(ctx *RuleContext) bool {
 	}
 
 	// Must be numeric
-	if _, err := strconv.ParseFloat(s, 64); err != nil {
+	if _, err := parsePlainFloat(s); err != nil {
 		return false
 	}
 
@@ -905,7 +924,7 @@ func ruleMinDigits(ctx *RuleContext) bool {
 		return false
 	}
 	// Must be numeric
-	if _, err = strconv.ParseFloat(s, 64); err != nil {
+	if _, err = parsePlainFloat(s); err != nil {
 		return false
 	}
 	return digitCount >= minV
@@ -927,7 +946,7 @@ func ruleMaxDigits(ctx *RuleContext) bool {
 	if err != nil {
 		return false
 	}
-	if _, err = strconv.ParseFloat(s, 64); err != nil {
+	if _, err = parsePlainFloat(s); err != nil {
 		return false
 	}
 	return digitCount <= maxV

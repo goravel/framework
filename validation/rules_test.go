@@ -4507,3 +4507,20 @@ func (s *RulesTestSuite) TestDeprecatedAliases() {
 		})
 	}
 }
+
+func TestNumericRulesRejectNonDecimalStrings(t *testing.T) {
+	for _, v := range []string{"NaN", "Inf", "+Inf", "-Infinity", "0x1p4", "1_0"} {
+		ctx := func(params ...string) *RuleContext { return &RuleContext{Value: v, Parameters: params} }
+		assert.False(t, ruleNumeric(ctx()), v)
+		assert.False(t, ruleFloat(ctx()), v)
+		assert.False(t, ruleDecimal(ctx("0")), v)
+		assert.False(t, ruleMinDigits(ctx("0")), v)
+		assert.False(t, ruleMaxDigits(ctx("9")), v)
+	}
+
+	for _, v := range []string{"12", "-1.5", "+.5", "1e3", " 7 "} {
+		assert.True(t, ruleNumeric(&RuleContext{Value: v}), v)
+	}
+	assert.True(t, ruleFloat(&RuleContext{Value: "1.5"}))
+	assert.True(t, ruleDecimal(&RuleContext{Value: "1.50", Parameters: []string{"2"}}))
+}
