@@ -499,7 +499,7 @@ func (s *FactoryTestSuite) TestTelemetry_Integration() {
 
 	httpClient := concreteReq.HttpClient()
 	s.NotNil(httpClient.Transport)
-	s.IsType(&otelhttp.Transport{}, httpClient.Transport)
+	s.IsType(otelhttp.NewTransport(http.DefaultTransport), httpClient.Transport)
 
 	_, isPlainTransport := httpClient.Transport.(*http.Transport)
 	s.False(isPlainTransport)
