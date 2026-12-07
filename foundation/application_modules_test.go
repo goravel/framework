@@ -539,17 +539,21 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_ModuleRegistrations()
 
 		moduleListener, builderListener := mocksevent.NewListener(s.T()), mocksevent.NewListener(s.T())
 		eventFacade := mocksevent.NewInstance(s.T())
-		moduleListen := eventFacade.EXPECT().Listen("module.event", moduleListener).Return(nil).Once()
-		eventFacade.EXPECT().Listen("builder.event", builderListener).Return(nil).Once().NotBefore(moduleListen)
+		moduleListen := eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Name() == "module.event" && len(registration.Listeners) == 1
+		})).Return(nil).Once()
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Name() == "builder.event" && len(registration.Listeners) == 1
+		})).Return(nil).Once().NotBefore(moduleListen)
 		s.app.Instance(binding.Event, eventFacade)
 
 		builder := NewApplicationBuilder(s.app)
 		builder.eventListeners = func() []event.Registration {
-			return []event.Registration{event.On("builder.event", builderListener)}
+			return []event.Registration{event.On(event.Name("builder.event"), builderListener)}
 		}
 		s.withModules(builder, &eventListenersModule{
 			testModule:    testModule{"blog"},
-			registrations: []event.Registration{event.On("module.event", moduleListener)},
+			registrations: []event.Registration{event.On(event.Name("module.event"), moduleListener)},
 		})
 		s.app.configureEventListeners()
 	})

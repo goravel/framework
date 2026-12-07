@@ -132,7 +132,7 @@ var (
 
 	EventHandlePanic             = New("event %s panicked while preparing its payload: %v")
 	EventInvalidEvent            = New("invalid event: %v")
-	EventInvalidListener         = New("invalid listener %s, expect event.Listener, func(event any, args ...any) error or func(event *SomeEvent) error")
+	EventInvalidListener         = New("invalid listener %s, expect an event.Listener, an event.ListenerFunc or a non-nil closure")
 	EventListenerEmptySignature  = New("listener %s must have a non-empty signature")
 	EventListenerEventMismatch   = New("listener of event %s can not be registered on event %s")
 	EventListenerNotBind         = New("event %v doesn't bind listeners")
@@ -142,7 +142,8 @@ var (
 	EventListenersFailed         = New("failed to register event listeners: %v")
 	EventQueueDuplicateSignature = New("signature %s is already registered by another listener")
 	EventQueueMissingEvent       = New("queued listener %s received no event")
-	EventTooManyPayloads         = New("event %s received %d payloads, at most one is accepted")
+	EventRegistrationNoEvents    = New("event registration names no events")
+	EventRegistrationNoListeners = New("event registration has no listeners")
 
 	FilesystemDefaultDiskNotSet   = New("please set default disk")
 	FilesystemDeleteDirectory     = New("can't delete directory, please use DeleteDirectory")

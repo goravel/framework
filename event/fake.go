@@ -27,34 +27,25 @@ func newFake(app *Application) *Fake {
 	return &Fake{app: app}
 }
 
-func (r *Fake) AssertDispatched(evt any, assertion ...func(dispatched event.Dispatched) bool) bool {
-	return len(r.Dispatched(evt, assertion...)) > 0
+func (r *Fake) AssertDispatched(target event.Target, assertion ...func(dispatched event.Dispatched) bool) bool {
+	return len(r.Dispatched(target, assertion...)) > 0
 }
 
-func (r *Fake) AssertDispatchedTimes(evt any, times int) bool {
-	return len(r.Dispatched(evt)) == times
+func (r *Fake) AssertDispatchedTimes(target event.Target, times int) bool {
+	return len(r.Dispatched(target)) == times
 }
 
-func (r *Fake) AssertListening(evt any, target any) bool {
-	name, err := getEventName(evt)
-	if err != nil {
+func (r *Fake) AssertListening(target event.Target, listener event.Listener) bool {
+	if isNil(listener) {
 		return false
 	}
 
-	var signature string
-	switch l := target.(type) {
-	case string:
-		signature = l
-	case event.Listener:
-		if isNil(l) {
-			return false
-		}
-		signature = l.Signature()
-	default:
-		return false
-	}
+	return r.AssertListeningSignature(target, listener.Signature())
+}
 
-	if signature == "" {
+func (r *Fake) AssertListeningSignature(target event.Target, signature string) bool {
+	name, err := targetName(target)
+	if err != nil || signature == "" {
 		return false
 	}
 
@@ -63,8 +54,8 @@ func (r *Fake) AssertListening(evt any, target any) bool {
 	})
 }
 
-func (r *Fake) AssertNotDispatched(evt any, assertion ...func(dispatched event.Dispatched) bool) bool {
-	return !r.AssertDispatched(evt, assertion...)
+func (r *Fake) AssertNotDispatched(target event.Target, assertion ...func(dispatched event.Dispatched) bool) bool {
+	return !r.AssertDispatched(target, assertion...)
 }
 
 func (r *Fake) AssertNothingDispatched() bool {
@@ -74,8 +65,8 @@ func (r *Fake) AssertNothingDispatched() bool {
 	return len(r.dispatched) == 0
 }
 
-func (r *Fake) Dispatched(evt any, filter ...func(dispatched event.Dispatched) bool) []event.Dispatched {
-	pattern, err := getEventName(evt)
+func (r *Fake) Dispatched(target event.Target, filter ...func(dispatched event.Dispatched) bool) []event.Dispatched {
+	pattern, err := targetName(target)
 	if err != nil {
 		return nil
 	}
@@ -107,31 +98,31 @@ func (r *Fake) Reset() {
 	r.dispatched = nil
 }
 
-// enable starts faking the given events, every event when there is none. An
-// event that has no name can never be dispatched, so it fakes nothing.
-func (r *Fake) enable(events []any) {
-	patterns := make([]string, 0, len(events))
-	for _, evt := range events {
-		names, err := eventNames(evt)
+// enable starts faking the given targets, every event when there is none. A
+// target that has no name can never be dispatched, so it fakes nothing.
+func (r *Fake) enable(targets []event.Target) {
+	patterns := make([]string, 0, len(targets))
+	for _, target := range targets {
+		name, err := targetName(target)
 		if err != nil {
 			continue
 		}
 
-		patterns = append(patterns, names...)
+		patterns = append(patterns, name)
 	}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	r.enabled.Store(true)
-	r.all = len(events) == 0
+	r.all = len(targets) == 0
 	r.patterns = patterns
 }
 
 // record keeps the dispatch when the event is faked, and reports whether it
 // did, in which case the listeners must not be called. It takes no lock while
 // nothing is faked, so dispatching outside of tests stays lock free.
-func (r *Fake) record(evt any, name string, args []event.Arg) bool {
+func (r *Fake) record(target event.Target, name string, args []event.Arg) bool {
 	if r == nil || !r.enabled.Load() {
 		return false
 	}
@@ -144,9 +135,9 @@ func (r *Fake) record(evt any, name string, args []event.Arg) bool {
 	}
 
 	r.dispatched = append(r.dispatched, &dispatched{
-		event: evt,
-		name:  name,
-		args:  slices.Clone(args),
+		target: target,
+		name:   name,
+		args:   slices.Clone(args),
 	})
 
 	return true
@@ -196,9 +187,9 @@ var _ event.Dispatched = (*dispatched)(nil)
 // dispatched is a record of the fake. It is never changed once kept, and Args
 // hands out a copy, so a test can not change it.
 type dispatched struct {
-	event any
-	name  string
-	args  []event.Arg
+	target event.Target
+	name   string
+	args   []event.Arg
 }
 
 func (r *dispatched) Arg(index int) any {
@@ -213,8 +204,8 @@ func (r *dispatched) Args() []event.Arg {
 	return slices.Clone(r.args)
 }
 
-func (r *dispatched) Event() any {
-	return r.event
+func (r *dispatched) Target() event.Target {
+	return r.target
 }
 
 func (r *dispatched) HasArg(value any) bool {

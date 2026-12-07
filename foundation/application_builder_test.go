@@ -104,7 +104,7 @@ func (s *ApplicationBuilderTestSuite) TestWithCommands() {
 
 func (s *ApplicationBuilderTestSuite) TestWithEventListeners() {
 	registrations := []contractsevent.Registration{
-		contractsevent.On("order.shipped", func(evt any, args ...any) error { return nil }),
+		contractsevent.On(contractsevent.Name("order.shipped"), &orderShippedListener{}),
 	}
 
 	builder := s.builder.WithEventListeners(func() []contractsevent.Registration {
@@ -115,8 +115,14 @@ func (s *ApplicationBuilderTestSuite) TestWithEventListeners() {
 	s.Require().NotNil(s.builder.eventListeners)
 	got := s.builder.eventListeners()
 	s.Len(got, 1)
-	s.NotNil(got[0])
+	s.Equal("order.shipped", got[0].Target.Name())
 }
+
+type orderShippedListener struct{}
+
+func (r *orderShippedListener) Signature() string                      { return "order_shipped" }
+func (r *orderShippedListener) Queue(args ...any) contractsevent.Queue { return contractsevent.Queue{} }
+func (r *orderShippedListener) Handle(string, ...any) error            { return nil }
 
 func (s *ApplicationBuilderTestSuite) TestWithEvents() {
 	//nolint:staticcheck // The deprecated method is still supported.

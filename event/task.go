@@ -48,12 +48,14 @@ func (receiver *Task) Dispatch() error {
 		return receiver.err
 	}
 
-	name, err := getEventName(receiver.event)
+	target := event.Of(receiver.event)
+
+	name, err := targetName(target)
 	if err != nil {
 		return err
 	}
 
-	errs := dispatch(receiver.queue, receiver.fake, receiver.event, name, receiver.listeners, receiver.args, dispatchModeTask)
+	errs := dispatch(receiver.queue, receiver.fake, target, name, receiver.listeners, receiver.args, dispatchModeTask)
 	if len(errs) > 0 {
 		return errs[0]
 	}

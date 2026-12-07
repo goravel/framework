@@ -22,37 +22,32 @@ var (
 	dispatchModeTask     = dispatchMode{requireListeners: true, stopOnError: true}
 )
 
-// Dispatch fires an event and calls all the listeners registered for it, both
-// the ones registered on the event itself and the ones registered on a matching
-// wildcard pattern. Every listener runs, the returned result carries the errors
-// of the ones that failed.
-func (app *Application) Dispatch(evt any, args ...[]event.Arg) event.Result {
-	name, err := getEventName(evt)
+// Dispatch fires the event selected by target and calls all the listeners
+// registered for it, both the ones registered on the event itself and the ones
+// registered on a matching wildcard pattern. Every listener runs, the returned
+// result carries the errors of the ones that failed.
+func (app *Application) Dispatch(target event.Target, args ...event.Arg) event.Result {
+	name, err := targetName(target)
 	if err != nil {
 		return newResult([]error{err})
 	}
 
-	// The payload is optional, but only one is ever used, so a second one is a
-	// mistake rather than something to silently drop.
-	if len(args) > 1 {
-		return newResult([]error{errors.EventTooManyPayloads.Args(name, len(args))})
-	}
-
-	var payload []event.Arg
-	if len(args) > 0 {
-		payload = args[0]
-	}
-
-	return newResult(dispatch(app.queue, app.fake, evt, name, app.prepareListeners(name), payload, dispatchModeDispatch))
+	return newResult(dispatch(app.queue, app.fake, target, name, app.prepareListeners(name), args, dispatchModeDispatch))
 }
 
 // dispatch is the single pipeline behind both Dispatch and the deprecated Task.
 // The listeners are snapshotted by the caller, so a listener registering another
 // listener only affects later dispatches. A faked event is recorded instead,
 // whichever entry point dispatched it.
-func dispatch(queue contractsqueue.Queue, fake *Fake, evt any, eventName string, listeners []*listener, args []event.Arg, mode dispatchMode) []error {
-	if fake.record(evt, eventName, args) {
+func dispatch(queue contractsqueue.Queue, fake *Fake, target event.Target, eventName string, listeners []*listener, args []event.Arg, mode dispatchMode) []error {
+	if fake.record(target, eventName, args) {
 		return nil
+	}
+
+	// A name target never carries a value, so its listeners receive the name.
+	evt := any(eventName)
+	if value := target.Event(); value != nil {
+		evt = value
 	}
 
 	if len(listeners) == 0 {
@@ -67,7 +62,7 @@ func dispatch(queue contractsqueue.Queue, fake *Fake, evt any, eventName string,
 
 	// An event.Event prepares its own payload before the listeners see it, the
 	// behaviour the deprecated Task has always had.
-	if e, ok := evt.(event.Event); ok {
+	if e := target.Event(); e != nil {
 		handled, err := handleEvent(e, eventName, args)
 		if err != nil {
 			return []error{err}

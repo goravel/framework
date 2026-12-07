@@ -117,8 +117,9 @@ func (r *ApplicationBuilder) WithConfig(fn func()) foundation.ApplicationBuilder
 }
 
 // WithEventListeners registers listeners with the event module's Listen flow,
-// one registration per event.On call. The callback runs once at Build() time,
-// after every service provider has booted, so it may use facades. Module
+// one registration per event.On, event.OnFunc or event.Handle call, with the
+// event selected by event.Name or event.Of. The callback runs once at Build()
+// time, after every service provider has booted, so it may use facades. Module
 // ProvidesEventListeners contributions register first, then the callback's
 // registrations in slice order, after the deprecated WithEvents.
 func (r *ApplicationBuilder) WithEventListeners(fn func() []event.Registration) foundation.ApplicationBuilder {

@@ -20,14 +20,14 @@ func (_m *Fake) EXPECT() *Fake_Expecter {
 	return &Fake_Expecter{mock: &_m.Mock}
 }
 
-// AssertDispatched provides a mock function with given fields: _a0, assertion
-func (_m *Fake) AssertDispatched(_a0 interface{}, assertion ...func(event.Dispatched) bool) bool {
+// AssertDispatched provides a mock function with given fields: target, assertion
+func (_m *Fake) AssertDispatched(target event.Target, assertion ...func(event.Dispatched) bool) bool {
 	_va := make([]interface{}, len(assertion))
 	for _i := range assertion {
 		_va[_i] = assertion[_i]
 	}
 	var _ca []interface{}
-	_ca = append(_ca, _a0)
+	_ca = append(_ca, target)
 	_ca = append(_ca, _va...)
 	ret := _m.Called(_ca...)
 
@@ -36,8 +36,8 @@ func (_m *Fake) AssertDispatched(_a0 interface{}, assertion ...func(event.Dispat
 	}
 
 	var r0 bool
-	if rf, ok := ret.Get(0).(func(interface{}, ...func(event.Dispatched) bool) bool); ok {
-		r0 = rf(_a0, assertion...)
+	if rf, ok := ret.Get(0).(func(event.Target, ...func(event.Dispatched) bool) bool); ok {
+		r0 = rf(target, assertion...)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
@@ -51,14 +51,14 @@ type Fake_AssertDispatched_Call struct {
 }
 
 // AssertDispatched is a helper method to define mock.On call
-//   - _a0 interface{}
+//   - target event.Target
 //   - assertion ...func(event.Dispatched) bool
-func (_e *Fake_Expecter) AssertDispatched(_a0 interface{}, assertion ...interface{}) *Fake_AssertDispatched_Call {
+func (_e *Fake_Expecter) AssertDispatched(target interface{}, assertion ...interface{}) *Fake_AssertDispatched_Call {
 	return &Fake_AssertDispatched_Call{Call: _e.mock.On("AssertDispatched",
-		append([]interface{}{_a0}, assertion...)...)}
+		append([]interface{}{target}, assertion...)...)}
 }
 
-func (_c *Fake_AssertDispatched_Call) Run(run func(_a0 interface{}, assertion ...func(event.Dispatched) bool)) *Fake_AssertDispatched_Call {
+func (_c *Fake_AssertDispatched_Call) Run(run func(target event.Target, assertion ...func(event.Dispatched) bool)) *Fake_AssertDispatched_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		variadicArgs := make([]func(event.Dispatched) bool, len(args)-1)
 		for i, a := range args[1:] {
@@ -66,7 +66,7 @@ func (_c *Fake_AssertDispatched_Call) Run(run func(_a0 interface{}, assertion ..
 				variadicArgs[i] = a.(func(event.Dispatched) bool)
 			}
 		}
-		run(args[0].(interface{}), variadicArgs...)
+		run(args[0].(event.Target), variadicArgs...)
 	})
 	return _c
 }
@@ -76,22 +76,22 @@ func (_c *Fake_AssertDispatched_Call) Return(_a0 bool) *Fake_AssertDispatched_Ca
 	return _c
 }
 
-func (_c *Fake_AssertDispatched_Call) RunAndReturn(run func(interface{}, ...func(event.Dispatched) bool) bool) *Fake_AssertDispatched_Call {
+func (_c *Fake_AssertDispatched_Call) RunAndReturn(run func(event.Target, ...func(event.Dispatched) bool) bool) *Fake_AssertDispatched_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// AssertDispatchedTimes provides a mock function with given fields: _a0, times
-func (_m *Fake) AssertDispatchedTimes(_a0 interface{}, times int) bool {
-	ret := _m.Called(_a0, times)
+// AssertDispatchedTimes provides a mock function with given fields: target, times
+func (_m *Fake) AssertDispatchedTimes(target event.Target, times int) bool {
+	ret := _m.Called(target, times)
 
 	if len(ret) == 0 {
 		panic("no return value specified for AssertDispatchedTimes")
 	}
 
 	var r0 bool
-	if rf, ok := ret.Get(0).(func(interface{}, int) bool); ok {
-		r0 = rf(_a0, times)
+	if rf, ok := ret.Get(0).(func(event.Target, int) bool); ok {
+		r0 = rf(target, times)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
@@ -105,15 +105,15 @@ type Fake_AssertDispatchedTimes_Call struct {
 }
 
 // AssertDispatchedTimes is a helper method to define mock.On call
-//   - _a0 interface{}
+//   - target event.Target
 //   - times int
-func (_e *Fake_Expecter) AssertDispatchedTimes(_a0 interface{}, times interface{}) *Fake_AssertDispatchedTimes_Call {
-	return &Fake_AssertDispatchedTimes_Call{Call: _e.mock.On("AssertDispatchedTimes", _a0, times)}
+func (_e *Fake_Expecter) AssertDispatchedTimes(target interface{}, times interface{}) *Fake_AssertDispatchedTimes_Call {
+	return &Fake_AssertDispatchedTimes_Call{Call: _e.mock.On("AssertDispatchedTimes", target, times)}
 }
 
-func (_c *Fake_AssertDispatchedTimes_Call) Run(run func(_a0 interface{}, times int)) *Fake_AssertDispatchedTimes_Call {
+func (_c *Fake_AssertDispatchedTimes_Call) Run(run func(target event.Target, times int)) *Fake_AssertDispatchedTimes_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(interface{}), args[1].(int))
+		run(args[0].(event.Target), args[1].(int))
 	})
 	return _c
 }
@@ -123,22 +123,22 @@ func (_c *Fake_AssertDispatchedTimes_Call) Return(_a0 bool) *Fake_AssertDispatch
 	return _c
 }
 
-func (_c *Fake_AssertDispatchedTimes_Call) RunAndReturn(run func(interface{}, int) bool) *Fake_AssertDispatchedTimes_Call {
+func (_c *Fake_AssertDispatchedTimes_Call) RunAndReturn(run func(event.Target, int) bool) *Fake_AssertDispatchedTimes_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// AssertListening provides a mock function with given fields: _a0, listener
-func (_m *Fake) AssertListening(_a0 interface{}, listener interface{}) bool {
-	ret := _m.Called(_a0, listener)
+// AssertListening provides a mock function with given fields: target, listener
+func (_m *Fake) AssertListening(target event.Target, listener event.Listener) bool {
+	ret := _m.Called(target, listener)
 
 	if len(ret) == 0 {
 		panic("no return value specified for AssertListening")
 	}
 
 	var r0 bool
-	if rf, ok := ret.Get(0).(func(interface{}, interface{}) bool); ok {
-		r0 = rf(_a0, listener)
+	if rf, ok := ret.Get(0).(func(event.Target, event.Listener) bool); ok {
+		r0 = rf(target, listener)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
@@ -152,15 +152,15 @@ type Fake_AssertListening_Call struct {
 }
 
 // AssertListening is a helper method to define mock.On call
-//   - _a0 interface{}
-//   - listener interface{}
-func (_e *Fake_Expecter) AssertListening(_a0 interface{}, listener interface{}) *Fake_AssertListening_Call {
-	return &Fake_AssertListening_Call{Call: _e.mock.On("AssertListening", _a0, listener)}
+//   - target event.Target
+//   - listener event.Listener
+func (_e *Fake_Expecter) AssertListening(target interface{}, listener interface{}) *Fake_AssertListening_Call {
+	return &Fake_AssertListening_Call{Call: _e.mock.On("AssertListening", target, listener)}
 }
 
-func (_c *Fake_AssertListening_Call) Run(run func(_a0 interface{}, listener interface{})) *Fake_AssertListening_Call {
+func (_c *Fake_AssertListening_Call) Run(run func(target event.Target, listener event.Listener)) *Fake_AssertListening_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(interface{}), args[1].(interface{}))
+		run(args[0].(event.Target), args[1].(event.Listener))
 	})
 	return _c
 }
@@ -170,19 +170,66 @@ func (_c *Fake_AssertListening_Call) Return(_a0 bool) *Fake_AssertListening_Call
 	return _c
 }
 
-func (_c *Fake_AssertListening_Call) RunAndReturn(run func(interface{}, interface{}) bool) *Fake_AssertListening_Call {
+func (_c *Fake_AssertListening_Call) RunAndReturn(run func(event.Target, event.Listener) bool) *Fake_AssertListening_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// AssertNotDispatched provides a mock function with given fields: _a0, assertion
-func (_m *Fake) AssertNotDispatched(_a0 interface{}, assertion ...func(event.Dispatched) bool) bool {
+// AssertListeningSignature provides a mock function with given fields: target, signature
+func (_m *Fake) AssertListeningSignature(target event.Target, signature string) bool {
+	ret := _m.Called(target, signature)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AssertListeningSignature")
+	}
+
+	var r0 bool
+	if rf, ok := ret.Get(0).(func(event.Target, string) bool); ok {
+		r0 = rf(target, signature)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+
+	return r0
+}
+
+// Fake_AssertListeningSignature_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AssertListeningSignature'
+type Fake_AssertListeningSignature_Call struct {
+	*mock.Call
+}
+
+// AssertListeningSignature is a helper method to define mock.On call
+//   - target event.Target
+//   - signature string
+func (_e *Fake_Expecter) AssertListeningSignature(target interface{}, signature interface{}) *Fake_AssertListeningSignature_Call {
+	return &Fake_AssertListeningSignature_Call{Call: _e.mock.On("AssertListeningSignature", target, signature)}
+}
+
+func (_c *Fake_AssertListeningSignature_Call) Run(run func(target event.Target, signature string)) *Fake_AssertListeningSignature_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(event.Target), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *Fake_AssertListeningSignature_Call) Return(_a0 bool) *Fake_AssertListeningSignature_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *Fake_AssertListeningSignature_Call) RunAndReturn(run func(event.Target, string) bool) *Fake_AssertListeningSignature_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// AssertNotDispatched provides a mock function with given fields: target, assertion
+func (_m *Fake) AssertNotDispatched(target event.Target, assertion ...func(event.Dispatched) bool) bool {
 	_va := make([]interface{}, len(assertion))
 	for _i := range assertion {
 		_va[_i] = assertion[_i]
 	}
 	var _ca []interface{}
-	_ca = append(_ca, _a0)
+	_ca = append(_ca, target)
 	_ca = append(_ca, _va...)
 	ret := _m.Called(_ca...)
 
@@ -191,8 +238,8 @@ func (_m *Fake) AssertNotDispatched(_a0 interface{}, assertion ...func(event.Dis
 	}
 
 	var r0 bool
-	if rf, ok := ret.Get(0).(func(interface{}, ...func(event.Dispatched) bool) bool); ok {
-		r0 = rf(_a0, assertion...)
+	if rf, ok := ret.Get(0).(func(event.Target, ...func(event.Dispatched) bool) bool); ok {
+		r0 = rf(target, assertion...)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
@@ -206,14 +253,14 @@ type Fake_AssertNotDispatched_Call struct {
 }
 
 // AssertNotDispatched is a helper method to define mock.On call
-//   - _a0 interface{}
+//   - target event.Target
 //   - assertion ...func(event.Dispatched) bool
-func (_e *Fake_Expecter) AssertNotDispatched(_a0 interface{}, assertion ...interface{}) *Fake_AssertNotDispatched_Call {
+func (_e *Fake_Expecter) AssertNotDispatched(target interface{}, assertion ...interface{}) *Fake_AssertNotDispatched_Call {
 	return &Fake_AssertNotDispatched_Call{Call: _e.mock.On("AssertNotDispatched",
-		append([]interface{}{_a0}, assertion...)...)}
+		append([]interface{}{target}, assertion...)...)}
 }
 
-func (_c *Fake_AssertNotDispatched_Call) Run(run func(_a0 interface{}, assertion ...func(event.Dispatched) bool)) *Fake_AssertNotDispatched_Call {
+func (_c *Fake_AssertNotDispatched_Call) Run(run func(target event.Target, assertion ...func(event.Dispatched) bool)) *Fake_AssertNotDispatched_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		variadicArgs := make([]func(event.Dispatched) bool, len(args)-1)
 		for i, a := range args[1:] {
@@ -221,7 +268,7 @@ func (_c *Fake_AssertNotDispatched_Call) Run(run func(_a0 interface{}, assertion
 				variadicArgs[i] = a.(func(event.Dispatched) bool)
 			}
 		}
-		run(args[0].(interface{}), variadicArgs...)
+		run(args[0].(event.Target), variadicArgs...)
 	})
 	return _c
 }
@@ -231,7 +278,7 @@ func (_c *Fake_AssertNotDispatched_Call) Return(_a0 bool) *Fake_AssertNotDispatc
 	return _c
 }
 
-func (_c *Fake_AssertNotDispatched_Call) RunAndReturn(run func(interface{}, ...func(event.Dispatched) bool) bool) *Fake_AssertNotDispatched_Call {
+func (_c *Fake_AssertNotDispatched_Call) RunAndReturn(run func(event.Target, ...func(event.Dispatched) bool) bool) *Fake_AssertNotDispatched_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -281,14 +328,14 @@ func (_c *Fake_AssertNothingDispatched_Call) RunAndReturn(run func() bool) *Fake
 	return _c
 }
 
-// Dispatched provides a mock function with given fields: _a0, filter
-func (_m *Fake) Dispatched(_a0 interface{}, filter ...func(event.Dispatched) bool) []event.Dispatched {
+// Dispatched provides a mock function with given fields: target, filter
+func (_m *Fake) Dispatched(target event.Target, filter ...func(event.Dispatched) bool) []event.Dispatched {
 	_va := make([]interface{}, len(filter))
 	for _i := range filter {
 		_va[_i] = filter[_i]
 	}
 	var _ca []interface{}
-	_ca = append(_ca, _a0)
+	_ca = append(_ca, target)
 	_ca = append(_ca, _va...)
 	ret := _m.Called(_ca...)
 
@@ -297,8 +344,8 @@ func (_m *Fake) Dispatched(_a0 interface{}, filter ...func(event.Dispatched) boo
 	}
 
 	var r0 []event.Dispatched
-	if rf, ok := ret.Get(0).(func(interface{}, ...func(event.Dispatched) bool) []event.Dispatched); ok {
-		r0 = rf(_a0, filter...)
+	if rf, ok := ret.Get(0).(func(event.Target, ...func(event.Dispatched) bool) []event.Dispatched); ok {
+		r0 = rf(target, filter...)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]event.Dispatched)
@@ -314,14 +361,14 @@ type Fake_Dispatched_Call struct {
 }
 
 // Dispatched is a helper method to define mock.On call
-//   - _a0 interface{}
+//   - target event.Target
 //   - filter ...func(event.Dispatched) bool
-func (_e *Fake_Expecter) Dispatched(_a0 interface{}, filter ...interface{}) *Fake_Dispatched_Call {
+func (_e *Fake_Expecter) Dispatched(target interface{}, filter ...interface{}) *Fake_Dispatched_Call {
 	return &Fake_Dispatched_Call{Call: _e.mock.On("Dispatched",
-		append([]interface{}{_a0}, filter...)...)}
+		append([]interface{}{target}, filter...)...)}
 }
 
-func (_c *Fake_Dispatched_Call) Run(run func(_a0 interface{}, filter ...func(event.Dispatched) bool)) *Fake_Dispatched_Call {
+func (_c *Fake_Dispatched_Call) Run(run func(target event.Target, filter ...func(event.Dispatched) bool)) *Fake_Dispatched_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		variadicArgs := make([]func(event.Dispatched) bool, len(args)-1)
 		for i, a := range args[1:] {
@@ -329,7 +376,7 @@ func (_c *Fake_Dispatched_Call) Run(run func(_a0 interface{}, filter ...func(eve
 				variadicArgs[i] = a.(func(event.Dispatched) bool)
 			}
 		}
-		run(args[0].(interface{}), variadicArgs...)
+		run(args[0].(event.Target), variadicArgs...)
 	})
 	return _c
 }
@@ -339,7 +386,7 @@ func (_c *Fake_Dispatched_Call) Return(_a0 []event.Dispatched) *Fake_Dispatched_
 	return _c
 }
 
-func (_c *Fake_Dispatched_Call) RunAndReturn(run func(interface{}, ...func(event.Dispatched) bool) []event.Dispatched) *Fake_Dispatched_Call {
+func (_c *Fake_Dispatched_Call) RunAndReturn(run func(event.Target, ...func(event.Dispatched) bool) []event.Dispatched) *Fake_Dispatched_Call {
 	_c.Call.Return(run)
 	return _c
 }

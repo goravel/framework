@@ -448,8 +448,12 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 
 		eventFacade := mocksevent.NewInstance(s.T())
 		register := eventFacade.EXPECT().Register(eventToListeners).Return().Once()
-		first := eventFacade.EXPECT().Listen("order.shipped", listener).Return(nil).Once().NotBefore(register)
-		eventFacade.EXPECT().Listen("user.*", listener).Return(nil).Once().NotBefore(first)
+		first := eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Name() == "order.shipped" && len(registration.Listeners) == 1
+		})).Return(nil).Once().NotBefore(register)
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Name() == "user.*" && len(registration.Listeners) == 1
+		})).Return(nil).Once().NotBefore(first)
 		s.app.Instance(binding.Event, eventFacade)
 
 		builder := NewApplicationBuilder(s.app)
@@ -458,8 +462,8 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 		}
 		builder.eventListeners = func() []event.Registration {
 			return []event.Registration{
-				event.On("order.shipped", listener),
-				event.On("user.*", listener),
+				event.On(event.Name("order.shipped"), listener),
+				event.On(event.Name("user.*"), listener),
 			}
 		}
 		s.app.builder = builder
@@ -472,15 +476,19 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 
 		listener := mocksevent.NewListener(s.T())
 		eventFacade := mocksevent.NewInstance(s.T())
-		eventFacade.EXPECT().Listen("order.shipped", "not a listener").Return(errors.New("boom")).Once()
-		eventFacade.EXPECT().Listen("user.*", listener).Return(nil).Once()
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Name() == "order.shipped"
+		})).Return(errors.New("boom")).Once()
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Name() == "user.*"
+		})).Return(nil).Once()
 		s.app.Instance(binding.Event, eventFacade)
 
 		builder := NewApplicationBuilder(s.app)
 		builder.eventListeners = func() []event.Registration {
 			return []event.Registration{
-				event.On("order.shipped", "not a listener"),
-				event.On("user.*", listener),
+				event.OnFunc(event.Name("order.shipped"), nil),
+				event.On(event.Name("user.*"), listener),
 			}
 		}
 		s.app.builder = builder
@@ -495,22 +503,16 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 	s.Run("the closure form reaches Listen", func() {
 		s.SetupTest()
 
-		// A single closure is a Listen events value, not a missing listener.
-		type orderShipped struct{}
-		fn := func(evt *orderShipped) error { return nil }
-
 		eventFacade := mocksevent.NewInstance(s.T())
 		// testify cannot compare func values, so match the form instead.
-		eventFacade.EXPECT().Listen(mock.MatchedBy(func(events any) bool {
-			registered, ok := events.(func(*orderShipped) error)
-
-			return ok && registered != nil
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Event() != nil && len(registration.Handlers) == 1
 		})).Return(nil).Once()
 		s.app.Instance(binding.Event, eventFacade)
 
 		builder := NewApplicationBuilder(s.app)
 		builder.eventListeners = func() []event.Registration {
-			return []event.Registration{event.On(fn)}
+			return []event.Registration{event.Handle(func(evt *orderShippedEvent) error { return nil })}
 		}
 		s.app.builder = builder
 
@@ -523,7 +525,7 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 		listener := mocksevent.NewListener(s.T())
 		builder := NewApplicationBuilder(s.app)
 		builder.eventListeners = func() []event.Registration {
-			return []event.Registration{event.On("order.shipped", listener)}
+			return []event.Registration{event.On(event.Name("order.shipped"), listener)}
 		}
 		s.app.builder = builder
 
@@ -2025,4 +2027,12 @@ func (s *ApplicationTestSuite) TestRestart_FlushesStateThroughRefresh() {
 	s.newRefreshApp(provider)
 
 	s.NoError(s.app.Restart())
+}
+
+// orderShippedEvent lets the Handle registration resolve an event type in the
+// ConfigureEventListeners tests.
+type orderShippedEvent struct{}
+
+func (r *orderShippedEvent) Handle(args []event.Arg) ([]event.Arg, error) {
+	return args, nil
 }

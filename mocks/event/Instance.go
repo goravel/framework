@@ -20,14 +20,14 @@ func (_m *Instance) EXPECT() *Instance_Expecter {
 	return &Instance_Expecter{mock: &_m.Mock}
 }
 
-// Dispatch provides a mock function with given fields: _a0, args
-func (_m *Instance) Dispatch(_a0 interface{}, args ...[]event.Arg) event.Result {
+// Dispatch provides a mock function with given fields: target, args
+func (_m *Instance) Dispatch(target event.Target, args ...event.Arg) event.Result {
 	_va := make([]interface{}, len(args))
 	for _i := range args {
 		_va[_i] = args[_i]
 	}
 	var _ca []interface{}
-	_ca = append(_ca, _a0)
+	_ca = append(_ca, target)
 	_ca = append(_ca, _va...)
 	ret := _m.Called(_ca...)
 
@@ -36,8 +36,8 @@ func (_m *Instance) Dispatch(_a0 interface{}, args ...[]event.Arg) event.Result 
 	}
 
 	var r0 event.Result
-	if rf, ok := ret.Get(0).(func(interface{}, ...[]event.Arg) event.Result); ok {
-		r0 = rf(_a0, args...)
+	if rf, ok := ret.Get(0).(func(event.Target, ...event.Arg) event.Result); ok {
+		r0 = rf(target, args...)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(event.Result)
@@ -53,22 +53,22 @@ type Instance_Dispatch_Call struct {
 }
 
 // Dispatch is a helper method to define mock.On call
-//   - _a0 interface{}
-//   - args ...[]event.Arg
-func (_e *Instance_Expecter) Dispatch(_a0 interface{}, args ...interface{}) *Instance_Dispatch_Call {
+//   - target event.Target
+//   - args ...event.Arg
+func (_e *Instance_Expecter) Dispatch(target interface{}, args ...interface{}) *Instance_Dispatch_Call {
 	return &Instance_Dispatch_Call{Call: _e.mock.On("Dispatch",
-		append([]interface{}{_a0}, args...)...)}
+		append([]interface{}{target}, args...)...)}
 }
 
-func (_c *Instance_Dispatch_Call) Run(run func(_a0 interface{}, args ...[]event.Arg)) *Instance_Dispatch_Call {
+func (_c *Instance_Dispatch_Call) Run(run func(target event.Target, args ...event.Arg)) *Instance_Dispatch_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		variadicArgs := make([][]event.Arg, len(args)-1)
+		variadicArgs := make([]event.Arg, len(args)-1)
 		for i, a := range args[1:] {
 			if a != nil {
-				variadicArgs[i] = a.([]event.Arg)
+				variadicArgs[i] = a.(event.Arg)
 			}
 		}
-		run(args[0].(interface{}), variadicArgs...)
+		run(args[0].(event.Target), variadicArgs...)
 	})
 	return _c
 }
@@ -78,15 +78,19 @@ func (_c *Instance_Dispatch_Call) Return(_a0 event.Result) *Instance_Dispatch_Ca
 	return _c
 }
 
-func (_c *Instance_Dispatch_Call) RunAndReturn(run func(interface{}, ...[]event.Arg) event.Result) *Instance_Dispatch_Call {
+func (_c *Instance_Dispatch_Call) RunAndReturn(run func(event.Target, ...event.Arg) event.Result) *Instance_Dispatch_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// Fake provides a mock function with given fields: events
-func (_m *Instance) Fake(events ...interface{}) event.Fake {
+// Fake provides a mock function with given fields: targets
+func (_m *Instance) Fake(targets ...event.Target) event.Fake {
+	_va := make([]interface{}, len(targets))
+	for _i := range targets {
+		_va[_i] = targets[_i]
+	}
 	var _ca []interface{}
-	_ca = append(_ca, events...)
+	_ca = append(_ca, _va...)
 	ret := _m.Called(_ca...)
 
 	if len(ret) == 0 {
@@ -94,8 +98,8 @@ func (_m *Instance) Fake(events ...interface{}) event.Fake {
 	}
 
 	var r0 event.Fake
-	if rf, ok := ret.Get(0).(func(...interface{}) event.Fake); ok {
-		r0 = rf(events...)
+	if rf, ok := ret.Get(0).(func(...event.Target) event.Fake); ok {
+		r0 = rf(targets...)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(event.Fake)
@@ -111,18 +115,18 @@ type Instance_Fake_Call struct {
 }
 
 // Fake is a helper method to define mock.On call
-//   - events ...interface{}
-func (_e *Instance_Expecter) Fake(events ...interface{}) *Instance_Fake_Call {
+//   - targets ...event.Target
+func (_e *Instance_Expecter) Fake(targets ...interface{}) *Instance_Fake_Call {
 	return &Instance_Fake_Call{Call: _e.mock.On("Fake",
-		append([]interface{}{}, events...)...)}
+		append([]interface{}{}, targets...)...)}
 }
 
-func (_c *Instance_Fake_Call) Run(run func(events ...interface{})) *Instance_Fake_Call {
+func (_c *Instance_Fake_Call) Run(run func(targets ...event.Target)) *Instance_Fake_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		variadicArgs := make([]interface{}, len(args)-0)
+		variadicArgs := make([]event.Target, len(args)-0)
 		for i, a := range args[0:] {
 			if a != nil {
-				variadicArgs[i] = a.(interface{})
+				variadicArgs[i] = a.(event.Target)
 			}
 		}
 		run(variadicArgs...)
@@ -135,7 +139,7 @@ func (_c *Instance_Fake_Call) Return(_a0 event.Fake) *Instance_Fake_Call {
 	return _c
 }
 
-func (_c *Instance_Fake_Call) RunAndReturn(run func(...interface{}) event.Fake) *Instance_Fake_Call {
+func (_c *Instance_Fake_Call) RunAndReturn(run func(...event.Target) event.Fake) *Instance_Fake_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -236,20 +240,17 @@ func (_c *Instance_Job_Call) RunAndReturn(run func(event.Event, []event.Arg) eve
 	return _c
 }
 
-// Listen provides a mock function with given fields: events, listeners
-func (_m *Instance) Listen(events interface{}, listeners ...interface{}) error {
-	var _ca []interface{}
-	_ca = append(_ca, events)
-	_ca = append(_ca, listeners...)
-	ret := _m.Called(_ca...)
+// Listen provides a mock function with given fields: registration
+func (_m *Instance) Listen(registration event.Registration) error {
+	ret := _m.Called(registration)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Listen")
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(interface{}, ...interface{}) error); ok {
-		r0 = rf(events, listeners...)
+	if rf, ok := ret.Get(0).(func(event.Registration) error); ok {
+		r0 = rf(registration)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -263,22 +264,14 @@ type Instance_Listen_Call struct {
 }
 
 // Listen is a helper method to define mock.On call
-//   - events interface{}
-//   - listeners ...interface{}
-func (_e *Instance_Expecter) Listen(events interface{}, listeners ...interface{}) *Instance_Listen_Call {
-	return &Instance_Listen_Call{Call: _e.mock.On("Listen",
-		append([]interface{}{events}, listeners...)...)}
+//   - registration event.Registration
+func (_e *Instance_Expecter) Listen(registration interface{}) *Instance_Listen_Call {
+	return &Instance_Listen_Call{Call: _e.mock.On("Listen", registration)}
 }
 
-func (_c *Instance_Listen_Call) Run(run func(events interface{}, listeners ...interface{})) *Instance_Listen_Call {
+func (_c *Instance_Listen_Call) Run(run func(registration event.Registration)) *Instance_Listen_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		variadicArgs := make([]interface{}, len(args)-1)
-		for i, a := range args[1:] {
-			if a != nil {
-				variadicArgs[i] = a.(interface{})
-			}
-		}
-		run(args[0].(interface{}), variadicArgs...)
+		run(args[0].(event.Registration))
 	})
 	return _c
 }
@@ -288,7 +281,7 @@ func (_c *Instance_Listen_Call) Return(_a0 error) *Instance_Listen_Call {
 	return _c
 }
 
-func (_c *Instance_Listen_Call) RunAndReturn(run func(interface{}, ...interface{}) error) *Instance_Listen_Call {
+func (_c *Instance_Listen_Call) RunAndReturn(run func(event.Registration) error) *Instance_Listen_Call {
 	_c.Call.Return(run)
 	return _c
 }
