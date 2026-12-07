@@ -435,6 +435,19 @@ func TestEngine_TrackDistinct(t *testing.T) {
 	assert.True(t, engine.trackDistinct("items.2.id", 1))  // duplicate
 }
 
+func TestEngine_TrackDistinct_EmptySegment(t *testing.T) {
+	rules := map[string][]ParsedRule{
+		"items.*.id": {{Name: "distinct"}},
+	}
+	bag, _ := NewDataBag(map[string]any{
+		"items": map[string]any{"": map[string]any{"id": 1}},
+	})
+	engine := NewEngine(context.Background(), bag, rules, engineOptions{})
+
+	assert.False(t, engine.trackDistinct("items..id", 1))
+	assert.True(t, engine.trackDistinct("items..id", 1))
+}
+
 func TestEngine_FormatErrorMessage(t *testing.T) {
 	t.Run("custom rule message without custom message override", func(t *testing.T) {
 		bag, _ := NewDataBag(map[string]any{})
