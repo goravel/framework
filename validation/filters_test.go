@@ -437,6 +437,23 @@ func TestApplyFiltersWithWildcards(t *testing.T) {
 		assert.Equal(t, "foo bar", val)
 	})
 
+	t.Run("wildcard filter matches empty key", func(t *testing.T) {
+		bag, err := NewDataBag(map[string]any{
+			"items": map[string]any{
+				"": map[string]any{"name": "  GO  "},
+			},
+		})
+		require.NoError(t, err)
+
+		err = applyFilters(context.Background(), bag, map[string]any{
+			"items.*.name": "trim|lower",
+		}, nil)
+		require.NoError(t, err)
+
+		val, _ := bag.Get("items..name")
+		assert.Equal(t, "go", val)
+	})
+
 	t.Run("wildcard filter with no matching data", func(t *testing.T) {
 		bag, err := NewDataBag(map[string]any{
 			"name": "  hello  ",

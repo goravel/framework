@@ -3,7 +3,6 @@ package validation
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -276,9 +275,7 @@ func (e *Engine) trackDistinct(field string, value any) bool {
 	// Find the wildcard pattern this field belongs to
 	for pattern := range e.rules {
 		if strings.Contains(pattern, "*") {
-			re := "^" + regexp.QuoteMeta(pattern) + "$"
-			re = strings.ReplaceAll(re, `\*`, `[^.]+`)
-			compiled, err := compilePattern(re)
+			compiled, err := compilePattern(wildcardPattern(pattern))
 			if err != nil {
 				continue
 			}
