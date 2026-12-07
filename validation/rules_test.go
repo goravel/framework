@@ -3636,6 +3636,15 @@ func (s *RulesTestSuite) TestValidatedDataWithWildcard() {
 		s.Equal([]int{1, 2}, scores)
 	})
 
+	s.Run("empty key is validated", func() {
+		v := s.makeValidator(
+			map[string]any{"items": map[string]any{"": map[string]any{"price": ""}}},
+			map[string]any{"items": "required", "items.*.price": "required"},
+		)
+		s.True(v.Fails())
+		s.True(v.Errors().Has("items..price"))
+	})
+
 	s.Run("nested wildcard", func() {
 		v := s.makeValidator(
 			map[string]any{

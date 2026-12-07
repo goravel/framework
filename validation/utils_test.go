@@ -626,6 +626,19 @@ func TestExpandWildcardFields(t *testing.T) {
 		result := expandWildcardFields(fields, dataKeys, false)
 		assert.Empty(t, result)
 	})
+
+	t.Run("empty segment matches wildcard", func(t *testing.T) {
+		fields := map[string]string{"items.*.price": "required"}
+		dataKeys := []string{"items", "items..price"}
+		result := expandWildcardFields(fields, dataKeys, true)
+		assert.Equal(t, "required", result["items..price"])
+	})
+}
+
+func TestWildcardPattern(t *testing.T) {
+	assert.Equal(t, `^items\.[^.]*\.price$`, wildcardPattern("items.*.price"))
+	assert.Equal(t, `^items\.[^.]*\.[^.]*$`, wildcardPattern("items.*.*"))
+	assert.Equal(t, `^name$`, wildcardPattern("name"))
 }
 
 func TestUrlValuesToMap(t *testing.T) {

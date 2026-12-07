@@ -490,6 +490,13 @@ func collectKeys(data any, prefix string, keys *[]string) {
 	}
 }
 
+// wildcardPattern converts a dotted wildcard field into an anchored regexp.
+// A wildcard matches an empty segment, so "items.*.price" also covers "items..price".
+func wildcardPattern(field string) string {
+	pattern := "^" + regexp.QuoteMeta(field) + "$"
+	return strings.ReplaceAll(pattern, `\*`, `[^.]*`)
+}
+
 // expandWildcardFields expands wildcard (*) patterns in field keys to concrete data paths.
 // If keepUnmatched is true, patterns with no matching data keys are kept as-is.
 func expandWildcardFields[T any](fields map[string]T, dataKeys []string, keepUnmatched bool) map[string]T {
@@ -501,9 +508,7 @@ func expandWildcardFields[T any](fields map[string]T, dataKeys []string, keepUnm
 			continue
 		}
 
-		pattern := "^" + regexp.QuoteMeta(field) + "$"
-		pattern = strings.ReplaceAll(pattern, `\*`, `[^.]+`)
-		re, err := compilePattern(pattern)
+		re, err := compilePattern(wildcardPattern(field))
 		if err != nil {
 			expanded[field] = value
 			continue
