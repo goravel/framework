@@ -127,6 +127,21 @@ func TestApplication_Listen(t *testing.T) {
 			},
 		},
 		{
+			name: "ValueEventWithWildcard",
+			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
+				if err := app.Listen(event.OnFunc(event.Of(&userCreated{}), func(evt any, args ...any) error { return nil })); err != nil {
+					return err
+				}
+
+				return app.Listen(event.OnFunc(event.Name("github.com/goravel/framework/event.*"), func(evt any, args ...any) error { return nil }))
+			},
+			assert: func(t *testing.T, app *Application) {
+				assert.Len(t, app.listeners["github.com/goravel/framework/event.userCreated"], 1)
+				assert.Len(t, app.wildcards, 1)
+				assert.Equal(t, "github.com/goravel/framework/event.*", app.wildcards[0].pattern)
+			},
+		},
+		{
 			name: "Handler",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
 				return app.Listen(event.Handle(func(evt *userCreated) error { return nil }))
@@ -134,6 +149,13 @@ func TestApplication_Listen(t *testing.T) {
 			assert: func(t *testing.T, app *Application) {
 				assert.Len(t, app.listeners["github.com/goravel/framework/event.userCreated"], 1)
 			},
+		},
+		{
+			name: "NilHandler",
+			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
+				return app.Listen(event.Handle[*userCreated](nil))
+			},
+			expectedErr: errors.EventInvalidListener.Args("<nil>"),
 		},
 		{
 			name: "HandlerOnAnotherEvent",
@@ -163,14 +185,14 @@ func TestApplication_Listen(t *testing.T) {
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
 				return app.Listen(event.Registration{Target: event.Target{}})
 			},
-			expectedErr: errors.EventRegistrationNoEvents,
+			expectedErr: errors.EventTargetEmpty,
 		},
 		{
 			name: "EmptyName",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
 				return app.Listen(event.On(event.Name(""), &recordingListener{signature: "recording"}))
 			},
-			expectedErr: errors.EventRegistrationNoEvents,
+			expectedErr: errors.EventTargetEmpty,
 		},
 		{
 			name: "NoListeners",
@@ -186,7 +208,7 @@ func TestApplication_Listen(t *testing.T) {
 
 				return app.Listen(event.On(event.Name("user.created"), listener))
 			},
-			expectedErr: errors.EventInvalidListener.Args(""),
+			expectedErr: errors.EventInvalidListener.Args("<nil>"),
 		},
 		{
 			// There is one listener interface now, so a listener written for the
@@ -251,7 +273,7 @@ func TestApplication_ListenCollectsEveryError(t *testing.T) {
 
 	// The whole registration is rejected before anything is registered.
 	expected := stderrors.Join(
-		errors.EventInvalidListener.Args(""),
+		errors.EventInvalidListener.Args("<nil>"),
 		errors.EventListenerEventMismatch.Args("github.com/goravel/framework/event.userUpdated", "user.created"),
 	)
 	assert.EqualError(t, err, expected.Error())

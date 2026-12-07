@@ -123,6 +123,51 @@ func (_c *Handler_Invoke_Call) RunAndReturn(run func(event.Event) (bool, error))
 	return _c
 }
 
+// Valid provides a mock function with no fields
+func (_m *Handler) Valid() bool {
+	ret := _m.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for Valid")
+	}
+
+	var r0 bool
+	if rf, ok := ret.Get(0).(func() bool); ok {
+		r0 = rf()
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+
+	return r0
+}
+
+// Handler_Valid_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Valid'
+type Handler_Valid_Call struct {
+	*mock.Call
+}
+
+// Valid is a helper method to define mock.On call
+func (_e *Handler_Expecter) Valid() *Handler_Valid_Call {
+	return &Handler_Valid_Call{Call: _e.mock.On("Valid")}
+}
+
+func (_c *Handler_Valid_Call) Run(run func()) *Handler_Valid_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *Handler_Valid_Call) Return(_a0 bool) *Handler_Valid_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *Handler_Valid_Call) RunAndReturn(run func() bool) *Handler_Valid_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // NewHandler creates a new instance of Handler. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewHandler(t interface {

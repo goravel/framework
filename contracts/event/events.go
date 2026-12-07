@@ -70,6 +70,8 @@ type ListenerFunc func(event any, args ...any) error
 type Handler interface {
 	Event() Event
 	Invoke(event Event) (handled bool, err error)
+	// Valid reports whether the handler has a function to invoke.
+	Valid() bool
 }
 
 // Registration registers the listeners of one target event through
@@ -120,6 +122,10 @@ func (h handler[T]) Invoke(event Event) (bool, error) {
 	}
 
 	return true, h.fn(typed)
+}
+
+func (h handler[T]) Valid() bool {
+	return h.fn != nil
 }
 
 type Event interface {

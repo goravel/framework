@@ -54,14 +54,25 @@ func TestApplication_DispatchWildcard(t *testing.T) {
 
 		return nil
 	})))
+	assert.NoError(t, app.Listen(event.OnFunc(event.Name("github.com/goravel/framework/event.*"), func(evt any, args ...any) error {
+		received = append(received, evt)
+
+		return nil
+	})))
 
 	assert.False(t, app.Dispatch(event.Name("user.created")).Failed())
 	assert.False(t, app.Dispatch(event.Name("user.updated")).Failed())
 	assert.False(t, app.Dispatch(event.Name("user.created")).Failed())
 	assert.False(t, app.Dispatch(event.Name("order.placed")).Failed())
+	assert.False(t, app.Dispatch(event.Of(&userCreated{})).Failed())
 
 	// Wildcard listeners receive the name of the event that matched.
-	assert.Equal(t, []any{"user.created", "user.updated", "user.created"}, received)
+	assert.Equal(t, []any{
+		"user.created",
+		"user.updated",
+		"user.created",
+		"github.com/goravel/framework/event.userCreated",
+	}, received)
 }
 
 func TestApplication_DispatchMatchesAPatternRegisteredLater(t *testing.T) {
@@ -124,13 +135,15 @@ func TestApplication_DispatchWithoutListeners(t *testing.T) {
 	assert.NoError(t, result.Error())
 }
 
-func TestApplication_DispatchInvalidEvent(t *testing.T) {
+func TestApplication_DispatchEmptyTarget(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
-	result := app.Dispatch(event.Target{})
+	for _, target := range []event.Target{event.Target{}, event.Name("")} {
+		result := app.Dispatch(target)
 
-	assert.True(t, result.Failed())
-	assert.EqualError(t, result.Error(), errors.EventInvalidEvent.Args(nil).Error())
+		assert.True(t, result.Failed())
+		assert.EqualError(t, result.Error(), errors.EventTargetEmpty.Error())
+	}
 }
 
 func TestApplication_DispatchCollectsEveryListenerError(t *testing.T) {

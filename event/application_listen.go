@@ -83,10 +83,6 @@ func (j *queueJob) Handle(args ...any) (err error) {
 // Listen registers the listeners of one registration on its target event, see
 // event.Instance for the accepted forms.
 func (app *Application) Listen(registration event.Registration) error {
-	if registration.Target.Name() == "" && registration.Target.Event() == nil {
-		return errors.EventRegistrationNoEvents
-	}
-
 	name, err := targetName(registration.Target)
 	if err != nil {
 		return err
@@ -155,6 +151,10 @@ func normalizeListeners(name string, registration event.Registration) ([]*listen
 
 // targetName resolves the event name a target selects.
 func targetName(target event.Target) (string, error) {
+	if target.Name() == "" && target.Event() == nil {
+		return "", errors.EventTargetEmpty
+	}
+
 	if name := target.Name(); name != "" {
 		return name, nil
 	}
@@ -238,7 +238,7 @@ func listenerIdentity(l any) any {
 // newListener normalizes an event.Listener into a listener.
 func newListener(l event.Listener) (*listener, error) {
 	if l == nil {
-		return nil, errors.EventInvalidListener.Args(typeName(reflect.TypeOf(l)))
+		return nil, errors.EventInvalidListener.Args("<nil>")
 	}
 
 	// The queue resolves a job by its signature, so listeners sharing one must
@@ -282,7 +282,10 @@ func newFuncListener(fn event.ListenerFunc) (*listener, error) {
 // for the event type it was built for.
 func newHandlerListener(name string, h event.Handler) (*listener, error) {
 	if isNil(h) {
-		return nil, errors.EventInvalidListener.Args(typeName(reflect.TypeOf(h)))
+		return nil, errors.EventInvalidListener.Args(typeDisplay(reflect.TypeOf(h)))
+	}
+	if !h.Valid() {
+		return nil, errors.EventInvalidListener.Args("<nil>")
 	}
 
 	handlerName, err := getEventName(h.Event())
@@ -361,6 +364,16 @@ func typeName(t reflect.Type) string {
 	}
 
 	return t.PkgPath() + "." + t.Name()
+}
+
+// typeDisplay returns the fully qualified name of a type, "<nil>" when there is
+// none.
+func typeDisplay(t reflect.Type) string {
+	if t == nil {
+		return "<nil>"
+	}
+
+	return typeName(t)
 }
 
 // matchWildcard reports whether a name matches a pattern in which "*" stands for

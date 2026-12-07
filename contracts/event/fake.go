@@ -14,8 +14,9 @@ type Fake interface {
 	// given number of times.
 	AssertDispatchedTimes(target Target, times int) bool
 	// AssertListening reports whether the listener is registered for the
-	// event, directly or through a matching wildcard pattern. Closures have no
-	// signature, so they can not be asserted.
+	// event, directly or through a matching wildcard pattern. Closures built
+	// with OnFunc and typed handlers built with Handle have no signature, so
+	// they can not be asserted.
 	AssertListening(target Target, listener Listener) bool
 	// AssertListeningSignature reports whether a listener with the signature is
 	// registered for the event, directly or through a matching wildcard pattern.
