@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
@@ -3858,6 +3859,75 @@ func makeFileHeader(t *testing.T, filename string, content []byte) *multipart.Fi
 
 // ---- Database Rules Tests ----
 
+// rawCode is a named byte slice, so the helpers must treat it as one value, not an array.
+type rawCode []byte
+
+func TestDatabaseScalar(t *testing.T) {
+	type sample struct{ A int }
+
+	tests := []struct {
+		name   string
+		value  any
+		want   any
+		wantOK bool
+	}{
+		{"nil", nil, nil, true},
+		{"true", true, "1", true},
+		{"false", false, "0", true},
+		{"string", "SAVE50", "SAVE50", true},
+		{"int", -42, "-42", true},
+		{"int64", int64(42), "42", true},
+		{"uint", uint(7), "7", true},
+		{"uint8", uint8(7), "7", true},
+		{"float32", float32(1.5), "1.5", true},
+		{"float64", float64(1.25), "1.25", true},
+		{"byte slice", []byte("SAVE50"), "SAVE50", true},
+		{"named byte slice", rawCode("SAVE50"), "SAVE50", true},
+		{"any slice", []any{1}, nil, false},
+		{"array", [2]int{1, 2}, nil, false},
+		{"map", map[string]any{"k": 1}, nil, false},
+		// A struct is neither converted nor rejected; it binds as it is.
+		{"unknown kind", sample{A: 1}, sample{A: 1}, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := databaseScalar(tt.value)
+			assert.Equal(t, tt.wantOK, ok)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestDatabaseRuleValues(t *testing.T) {
+	tests := []struct {
+		name   string
+		value  any
+		want   []any
+		wantOK bool
+	}{
+		{"nil", nil, []any{nil}, true},
+		{"string", "SAVE50", []any{"SAVE50"}, true},
+		{"int", 0, []any{"0"}, true},
+		{"byte slice", []byte("SAVE50"), []any{"SAVE50"}, true},
+		{"named byte slice", rawCode("SAVE50"), []any{"SAVE50"}, true},
+		{"slice", []any{0, true, "x"}, []any{"0", "1", "x"}, true},
+		{"array", [2]any{"a", 1}, []any{"a", "1"}, true},
+		{"empty slice", []any{}, []any{}, true},
+		// One unsupported element drops the whole value, so the rule fails.
+		{"slice with unsupported element", []any{0, []any{1}}, nil, false},
+		{"map", map[string]any{"k": 1}, nil, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := databaseRuleValues(tt.value)
+			assert.Equal(t, tt.wantOK, ok)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
 type DBRulesTestSuite struct {
 	suite.Suite
 	mockApp   *mocksfoundation.Application
@@ -4153,6 +4223,185 @@ func (s *DBRulesTestSuite) TestRuleUnique_ConnectionTable() {
 		Parameters: []string{"pgsql.users", "email"},
 	}
 	s.True(ruleUnique(ctx))
+}
+
+func (s *DBRulesTestSuite) TestRuleExists_IntegerValueBindsAsString() {
+	s.mockApp.EXPECT().MakeOrm().Return(s.mockOrm).Once()
+	s.mockOrm.EXPECT().WithContext(mock.Anything).Return(s.mockOrm).Once()
+	s.mockOrm.EXPECT().Query().Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Table("coupons").Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Where("code", "0").Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Exists().Return(false, nil).Once()
+
+	ctx := &RuleContext{
+		Ctx:        context.Background(),
+		Attribute:  "code",
+		Value:      0,
+		Parameters: []string{"coupons", "code"},
+	}
+	s.False(ruleExists(ctx))
+}
+
+func (s *DBRulesTestSuite) TestRuleExists_BoolValueBindsAsString() {
+	s.mockApp.EXPECT().MakeOrm().Return(s.mockOrm).Twice()
+	s.mockOrm.EXPECT().WithContext(mock.Anything).Return(s.mockOrm).Twice()
+	s.mockOrm.EXPECT().Query().Return(s.mockQuery).Twice()
+	s.mockQuery.EXPECT().Table("coupons").Return(s.mockQuery).Twice()
+	s.mockQuery.EXPECT().Where("code", "0").Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Where("code", "1").Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Exists().Return(true, nil).Once()
+	s.mockQuery.EXPECT().Exists().Return(false, nil).Once()
+
+	ctx := &RuleContext{
+		Ctx:        context.Background(),
+		Attribute:  "code",
+		Value:      false,
+		Parameters: []string{"coupons", "code"},
+	}
+	s.True(ruleExists(ctx))
+
+	ctx.Value = true
+	s.False(ruleExists(ctx))
+}
+
+func (s *DBRulesTestSuite) TestRuleExists_ArrayValueChecksEveryElement() {
+	s.mockApp.EXPECT().MakeOrm().Return(s.mockOrm).Once()
+	s.mockOrm.EXPECT().WithContext(mock.Anything).Return(s.mockOrm).Once()
+	s.mockOrm.EXPECT().Query().Return(s.mockQuery).Twice()
+	s.mockQuery.EXPECT().Table("coupons").Return(s.mockQuery).Twice()
+	s.mockQuery.EXPECT().Where("code", "SAVE50").Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Where("code", "NOPE").Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Exists().Return(true, nil).Once()
+	s.mockQuery.EXPECT().Exists().Return(false, nil).Once()
+
+	ctx := &RuleContext{
+		Ctx:        context.Background(),
+		Attribute:  "code",
+		Value:      []any{"SAVE50", "NOPE"},
+		Parameters: []string{"coupons", "code"},
+	}
+	s.False(ruleExists(ctx))
+}
+
+func (s *DBRulesTestSuite) TestRuleExists_NumericArrayElementBindsAsString() {
+	s.mockApp.EXPECT().MakeOrm().Return(s.mockOrm).Once()
+	s.mockOrm.EXPECT().WithContext(mock.Anything).Return(s.mockOrm).Once()
+	s.mockOrm.EXPECT().Query().Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Table("coupons").Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Where("code", "0").Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Exists().Return(false, nil).Once()
+
+	ctx := &RuleContext{
+		Ctx:        context.Background(),
+		Attribute:  "code",
+		Value:      []any{0},
+		Parameters: []string{"coupons", "code"},
+	}
+	s.False(ruleExists(ctx))
+}
+
+func (s *DBRulesTestSuite) TestRuleExists_NamedByteSliceIsOneBinding() {
+	s.mockApp.EXPECT().MakeOrm().Return(s.mockOrm).Once()
+	s.mockOrm.EXPECT().WithContext(mock.Anything).Return(s.mockOrm).Once()
+	s.mockOrm.EXPECT().Query().Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Table("coupons").Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Where("code", "SAVE50").Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Exists().Return(true, nil).Once()
+
+	ctx := &RuleContext{
+		Ctx:        context.Background(),
+		Attribute:  "code",
+		Value:      rawCode("SAVE50"),
+		Parameters: []string{"coupons", "code"},
+	}
+	s.True(ruleExists(ctx))
+}
+
+func (s *DBRulesTestSuite) TestRuleExists_UnsupportedValueShape() {
+	s.mockApp.EXPECT().MakeOrm().Return(s.mockOrm).Once()
+
+	ctx := &RuleContext{
+		Ctx:        context.Background(),
+		Attribute:  "code",
+		Value:      map[string]any{"k": 1},
+		Parameters: []string{"coupons", "code"},
+	}
+	s.False(ruleExists(ctx))
+}
+
+func (s *DBRulesTestSuite) TestRuleExists_EmptyArray() {
+	s.mockApp.EXPECT().MakeOrm().Return(s.mockOrm).Once()
+
+	ctx := &RuleContext{
+		Ctx:        context.Background(),
+		Attribute:  "code",
+		Value:      []any{},
+		Parameters: []string{"coupons", "code"},
+	}
+	s.False(ruleExists(ctx))
+}
+
+func (s *DBRulesTestSuite) TestRuleUnique_NumberAndBoolBindAsString() {
+	s.mockApp.EXPECT().MakeOrm().Return(s.mockOrm).Twice()
+	s.mockOrm.EXPECT().WithContext(mock.Anything).Return(s.mockOrm).Twice()
+	s.mockOrm.EXPECT().Query().Return(s.mockQuery).Twice()
+	s.mockQuery.EXPECT().Table("coupons").Return(s.mockQuery).Twice()
+	s.mockQuery.EXPECT().Where("code", "0").Return(s.mockQuery).Twice()
+	s.mockQuery.EXPECT().Count().Return(int64(0), nil).Once()
+	s.mockQuery.EXPECT().Count().Return(int64(1), nil).Once()
+
+	ctx := &RuleContext{
+		Ctx:        context.Background(),
+		Attribute:  "code",
+		Value:      0,
+		Parameters: []string{"coupons", "code"},
+	}
+	s.True(ruleUnique(ctx))
+
+	ctx.Value = false
+	s.False(ruleUnique(ctx))
+}
+
+func (s *DBRulesTestSuite) TestRuleUnique_ArrayValueChecksEveryElement() {
+	s.mockApp.EXPECT().MakeOrm().Return(s.mockOrm).Once()
+	s.mockOrm.EXPECT().WithContext(mock.Anything).Return(s.mockOrm).Once()
+	s.mockOrm.EXPECT().Query().Return(s.mockQuery).Twice()
+	s.mockQuery.EXPECT().Table("coupons").Return(s.mockQuery).Twice()
+	s.mockQuery.EXPECT().Where("code", "0").Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Where("code", "1").Return(s.mockQuery).Once()
+	s.mockQuery.EXPECT().Count().Return(int64(0), nil).Twice()
+
+	ctx := &RuleContext{
+		Ctx:        context.Background(),
+		Attribute:  "code",
+		Value:      []any{0, 1},
+		Parameters: []string{"coupons", "code"},
+	}
+	s.True(ruleUnique(ctx))
+}
+
+func (s *DBRulesTestSuite) TestRuleUnique_UnsupportedValueShape() {
+	s.mockApp.EXPECT().MakeOrm().Return(s.mockOrm).Once()
+
+	ctx := &RuleContext{
+		Ctx:        context.Background(),
+		Attribute:  "code",
+		Value:      map[string]any{"k": 1},
+		Parameters: []string{"coupons", "code"},
+	}
+	s.False(ruleUnique(ctx))
+}
+
+func (s *DBRulesTestSuite) TestRuleUnique_EmptyArray() {
+	s.mockApp.EXPECT().MakeOrm().Return(s.mockOrm).Once()
+
+	ctx := &RuleContext{
+		Ctx:        context.Background(),
+		Attribute:  "code",
+		Value:      []any{},
+		Parameters: []string{"coupons", "code"},
+	}
+	s.False(ruleUnique(ctx))
 }
 
 func (s *DBRulesTestSuite) TestRuleUnique_OrmNil() {
