@@ -59,11 +59,6 @@ jobs:
       matrix:
         go: [ "1.26", "1.27" ]
     runs-on: ubuntu-latest
-    env:
-      # Most app restarts run with no OTLP collector, and otel v1.48 retries
-      # connection-refused until the exporter timeout (~10s each). The telemetry
-      # suites start a collector and shut down in ~0.4s, so 1s fits both.
-      OTEL_SHUTDOWN_TIMEOUT: 1s
     steps:
       - name: Checkout framework
         uses: actions/checkout@v7
@@ -102,4 +97,14 @@ jobs:
 
       - name: Run tests
         working-directory: example
-        run: go test -timeout 20m ./tests/...
+        env:
+          # These suites run without a collector, and otel v1.48 retries
+          # connection-refused for the exporter's 10s timeout on every app
+          # restart, so the budget is capped. The telemetry suite below exports
+          # to a live collector and keeps the 15s default.
+          OTEL_SHUTDOWN_TIMEOUT: 1s
+        run: go test -timeout 20m -skip 'TestTelemetry' ./tests ./tests/feature ./tests/services ./tests/telemetry
+
+      - name: Run telemetry tests
+        working-directory: example
+        run: go test -timeout 20m -run 'TestTelemetry' ./tests/feature
