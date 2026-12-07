@@ -53,16 +53,6 @@ import (
 var App foundation.Application
 var _ = flag.String("env", support.EnvFilePath, "custom .env path")
 
-const (
-	// shutdownPollInterval is how often Shutdown checks whether the runners stopped.
-	shutdownPollInterval = 100 * time.Millisecond
-	// minShutdownWait is the shortest window Shutdown gives one priority group.
-	minShutdownWait = 10 * time.Second
-	// shutdownGrace is added to a runner's own shutdown budget so its timeout
-	// fires first and logs the real cause instead of the application timeout.
-	shutdownGrace = time.Second
-)
-
 type RunnerWithInfo struct {
 	signature string
 	runner    foundation.Runner
@@ -403,22 +393,10 @@ func (r *Application) SetLocale(ctx context.Context, locale string) context.Cont
 func (r *Application) Shutdown() error {
 	r.cancel()
 
-	// shutdownRunners stops priority groups one at a time, so each group gets its own window.
-	for _, group := range r.runnersByShutdownPriority() {
-		if err := r.waitForGroup(group); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-func (r *Application) waitForGroup(group []*RunnerWithInfo) error {
-	attempts := int(r.shutdownWait(group) / shutdownPollInterval)
 	i := 0
 	for {
 		running := ""
-		for _, runner := range group {
+		for _, runner := range r.runnersToRun {
 			if runner.running.Load() {
 				running = runner.signature
 				break
@@ -426,35 +404,18 @@ func (r *Application) waitForGroup(group []*RunnerWithInfo) error {
 		}
 
 		if running == "" {
-			return nil
+			break
 		}
-		if i > attempts {
+		if i > 100 {
 			return fmt.Errorf("timeout waiting for runner %s to stop", running)
 		}
 
 		i++
 
-		time.Sleep(shutdownPollInterval)
-	}
-}
-
-// shutdownWait returns how long Shutdown waits for one priority group. The group
-// gets its largest reported budget plus a grace period; runners without a budget
-// get minShutdownWait.
-func (r *Application) shutdownWait(group []*RunnerWithInfo) time.Duration {
-	wait := minShutdownWait
-	for _, runner := range group {
-		reporter, ok := runner.runner.(foundation.RunnerWithShutdownTimeout)
-		if !ok {
-			continue
-		}
-
-		if budget := reporter.ShutdownTimeout(); budget > 0 && budget+shutdownGrace > wait {
-			wait = budget + shutdownGrace
-		}
+		time.Sleep(100 * time.Millisecond)
 	}
 
-	return wait
+	return nil
 }
 
 func (r *Application) Version() string {

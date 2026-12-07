@@ -1428,29 +1428,6 @@ func (s *ApplicationTestSuite) TestShutdown() {
 	}
 }
 
-func (s *ApplicationTestSuite) TestShutdownWait() {
-	tests := []struct {
-		name    string
-		runners []*RunnerWithInfo
-		want    time.Duration
-	}{
-		{name: "no runners", want: 10 * time.Second},
-		{name: "runner without budget", runners: []*RunnerWithInfo{{signature: "plain", runner: &plainRunner{}}}, want: 10 * time.Second},
-		{name: "budget above minimum", runners: []*RunnerWithInfo{{signature: "budget", runner: &budgetRunner{budget: 15 * time.Second}}}, want: 16 * time.Second},
-		{name: "budget below minimum", runners: []*RunnerWithInfo{{signature: "budget", runner: &budgetRunner{budget: time.Second}}}, want: 10 * time.Second},
-		{name: "largest budget in group wins", runners: []*RunnerWithInfo{{signature: "plain", runner: &plainRunner{}}, {signature: "budget", runner: &budgetRunner{budget: 20 * time.Second}}}, want: 21 * time.Second},
-	}
-
-	for _, tt := range tests {
-		s.Run(tt.name, func() {
-			s.SetupTest()
-			s.app.runnersToRun = tt.runners
-
-			s.Equal(tt.want, s.app.shutdownWait(tt.runners))
-		})
-	}
-}
-
 // TestRunnerWithInfoRaceFreedom tests that RunnerWithInfo operations are race-free
 func TestRunnerWithInfoRaceFreedom(t *testing.T) {
 	runner := &RunnerWithInfo{
@@ -1663,21 +1640,6 @@ func (r *orderedRunner) ShouldRun() bool       { return true }
 func (r *orderedRunner) Run() error            { return nil }
 func (r *orderedRunner) Shutdown() error       { r.shutdowns <- r.signature; return nil }
 func (r *orderedRunner) ShutdownPriority() int { return r.priority }
-
-type plainRunner struct{}
-
-func (r *plainRunner) Signature() string { return "plain-runner" }
-func (r *plainRunner) ShouldRun() bool   { return true }
-func (r *plainRunner) Run() error        { return nil }
-func (r *plainRunner) Shutdown() error   { return nil }
-
-type budgetRunner struct{ budget time.Duration }
-
-func (r *budgetRunner) Signature() string              { return "budget-runner" }
-func (r *budgetRunner) ShouldRun() bool                { return true }
-func (r *budgetRunner) Run() error                     { return nil }
-func (r *budgetRunner) Shutdown() error                { return nil }
-func (r *budgetRunner) ShutdownTimeout() time.Duration { return r.budget }
 
 // compilerRoute is a route driver that implements view.Compiler.
 type compilerRoute struct {

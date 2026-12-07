@@ -16,10 +16,7 @@ const (
 	configKeyShutdownTimeout = "telemetry.shutdown_timeout"
 )
 
-var (
-	_ contractsfoundation.RunnerWithShutdownPriority = (*TelemetryRunner)(nil)
-	_ contractsfoundation.RunnerWithShutdownTimeout  = (*TelemetryRunner)(nil)
-)
+var _ contractsfoundation.RunnerWithShutdownPriority = (*TelemetryRunner)(nil)
 
 type TelemetryRunner struct {
 	config    config.Config
@@ -48,24 +45,15 @@ func (r *TelemetryRunner) ShouldRun() bool {
 func (r *TelemetryRunner) Shutdown() error {
 	defer r.closeOnce.Do(func() { close(r.done) })
 
-	ctx, cancel := context.WithTimeout(context.Background(), r.shutdownTimeout())
+	timeout := defaultShutdownTimeout
+	if r.config != nil {
+		timeout = r.config.GetDuration(configKeyShutdownTimeout, defaultShutdownTimeout)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	return r.telemetry.Shutdown(ctx)
-}
-
-// ShutdownTimeout reports how long Shutdown may block, so the application waits
-// for the telemetry flush before it reports a timeout of its own.
-func (r *TelemetryRunner) ShutdownTimeout() time.Duration {
-	return r.shutdownTimeout()
-}
-
-func (r *TelemetryRunner) shutdownTimeout() time.Duration {
-	if r.config == nil {
-		return defaultShutdownTimeout
-	}
-
-	return r.config.GetDuration(configKeyShutdownTimeout, defaultShutdownTimeout)
 }
 
 func (r *TelemetryRunner) ShutdownPriority() int {

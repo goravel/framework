@@ -2,7 +2,6 @@ package foundation
 
 import (
 	"context"
-	"time"
 
 	"github.com/goravel/framework/contracts/ai"
 	"github.com/goravel/framework/contracts/auth"
@@ -53,14 +52,6 @@ type RunnerWithShutdownPriority interface {
 	// ascending order, runners within a group concurrently. Runners without
 	// this interface default to 0.
 	ShutdownPriority() int
-}
-
-type RunnerWithShutdownTimeout interface {
-	Runner
-
-	// ShutdownTimeout reports how long Shutdown may take, so the application
-	// waits for the runner before it reports a timeout of its own.
-	ShutdownTimeout() time.Duration
 }
 
 type AboutItem struct {

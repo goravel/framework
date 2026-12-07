@@ -60,9 +60,9 @@ jobs:
         go: [ "1.26", "1.27" ]
     runs-on: ubuntu-latest
     env:
-      # CI has no OTLP collector and otel v1.48 retries connection-refused until
-      # the exporter timeout, so keep the shutdown budget small to avoid ~10s per
-      # app restart.
+      # Most app restarts run with no OTLP collector, and otel v1.48 retries
+      # connection-refused until the exporter timeout (~10s each). The telemetry
+      # suites start a collector and shut down in ~0.4s, so 1s fits both.
       OTEL_SHUTDOWN_TIMEOUT: 1s
     steps:
       - name: Checkout framework

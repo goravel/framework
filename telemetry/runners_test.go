@@ -69,17 +69,4 @@ func TestTelemetryRunner(t *testing.T) {
 		runner := NewTelemetryRunner(config, telemetry)
 		assert.Equal(t, assert.AnError, runner.Shutdown())
 	})
-
-	t.Run("shutdown timeout uses configured value", func(t *testing.T) {
-		config := mocksconfig.NewConfig(t)
-		config.EXPECT().GetDuration(configKeyShutdownTimeout, defaultShutdownTimeout).Return(5 * time.Second).Once()
-
-		runner := NewTelemetryRunner(config, mockstelemetry.NewTelemetry(t))
-		assert.Equal(t, 5*time.Second, runner.ShutdownTimeout())
-	})
-
-	t.Run("shutdown timeout defaults without config", func(t *testing.T) {
-		runner := &TelemetryRunner{}
-		assert.Equal(t, defaultShutdownTimeout, runner.ShutdownTimeout())
-	})
 }
