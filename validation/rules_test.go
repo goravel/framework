@@ -3850,8 +3850,10 @@ func makeFileHeader(t *testing.T, filename string, content []byte) *multipart.Fi
 
 // ---- Database Rules Tests ----
 
+// rawCode is a named byte slice, so the helpers must treat it as one value, not an array.
+type rawCode []byte
+
 func TestDatabaseScalar(t *testing.T) {
-	type rawCode []byte
 	type sample struct{ A int }
 
 	tests := []struct {
@@ -3889,8 +3891,6 @@ func TestDatabaseScalar(t *testing.T) {
 }
 
 func TestDatabaseRuleValues(t *testing.T) {
-	type rawCode []byte
-
 	tests := []struct {
 		name   string
 		value  any
@@ -4298,8 +4298,6 @@ func (s *DBRulesTestSuite) TestRuleExists_NamedByteSliceIsOneBinding() {
 	s.mockQuery.EXPECT().Table("coupons").Return(s.mockQuery).Once()
 	s.mockQuery.EXPECT().Where("code", "SAVE50").Return(s.mockQuery).Once()
 	s.mockQuery.EXPECT().Exists().Return(true, nil).Once()
-
-	type rawCode []byte
 
 	ctx := &RuleContext{
 		Ctx:        context.Background(),

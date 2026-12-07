@@ -9,10 +9,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/goravel/framework/contracts/binding"
-	"github.com/goravel/framework/contracts/database"
-	contractsorm "github.com/goravel/framework/contracts/database/orm"
 	contractsvalidation "github.com/goravel/framework/contracts/validation"
-	databaseorm "github.com/goravel/framework/database/orm"
 	mocksfoundation "github.com/goravel/framework/mocks/foundation"
 	"github.com/goravel/framework/validation"
 )
@@ -48,13 +45,12 @@ func (s *ValidationTestSuite) TearDownSuite() {
 // useOrm points the validation package at a real ORM for one driver.
 func (s *ValidationTestSuite) useOrm(query *TestQuery) {
 	dbConfig := query.Driver().Pool().Writers[0]
-	queries := map[string]contractsorm.Query{dbConfig.Connection: query.Query()}
-	dbConfigs := map[string]database.Config{dbConfig.Connection: dbConfig}
-	ormFacade := databaseorm.NewOrm(context.Background(), nil, dbConfig.Connection, dbConfig, query.Query(), databaseorm.NewQueriesCache(queries, dbConfigs), nil, nil, nil, nil)
+	ormFacade := newOrm(nil, nil, query, map[string]*TestQuery{dbConfig.Connection: query})
 
-	app := &mocksfoundation.Application{}
-	app.EXPECT().Singleton(binding.Validation, mock.Anything).Return()
-	app.EXPECT().MakeOrm().Return(ormFacade)
+	app := mocksfoundation.NewApplication(s.T())
+	app.EXPECT().Singleton(binding.Validation, mock.Anything).Once()
+	// One MakeOrm call per rule check, so the count varies with the data.
+	app.EXPECT().MakeOrm().Return(ormFacade).Maybe()
 
 	(&validation.ServiceProvider{}).Register(app)
 }
