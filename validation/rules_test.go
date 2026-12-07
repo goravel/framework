@@ -4507,3 +4507,12 @@ func (s *RulesTestSuite) TestDeprecatedAliases() {
 		})
 	}
 }
+
+func TestRuleUrlRequiresHostname(t *testing.T) {
+	for _, v := range []string{"http://:80", "ftp://:", "http://:8080/path"} {
+		assert.False(t, ruleUrl(&RuleContext{Value: v}), v)
+	}
+	for _, v := range []string{"http://example.com", "https://example.com:8443/a?b=c", "http://[::1]:80", "http://localhost"} {
+		assert.True(t, ruleUrl(&RuleContext{Value: v}), v)
+	}
+}
