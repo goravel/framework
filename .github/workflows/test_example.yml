@@ -59,6 +59,11 @@ jobs:
       matrix:
         go: [ "1.26", "1.27" ]
     runs-on: ubuntu-latest
+    env:
+      # CI has no OTLP collector and otel v1.48 retries connection-refused until
+      # the exporter timeout, so keep the shutdown budget small to avoid ~10s per
+      # app restart.
+      OTEL_SHUTDOWN_TIMEOUT: 1s
     steps:
       - name: Checkout framework
         uses: actions/checkout@v7
