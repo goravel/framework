@@ -53,6 +53,23 @@ import (
 var App foundation.Application
 var _ = flag.String("env", support.EnvFilePath, "custom .env path")
 
+const (
+	// shutdownPollInterval is how often Shutdown checks whether the runners stopped.
+	shutdownPollInterval = 100 * time.Millisecond
+	// minShutdownWait is how long Shutdown waits for runners that do not report
+	// their own shutdown budget.
+	minShutdownWait = 10 * time.Second
+	// shutdownGrace is added to a runner's own shutdown budget so its timeout
+	// fires first and logs the real cause instead of the application timeout.
+	shutdownGrace = time.Second
+)
+
+// runnerWithShutdownTimeout is an optional capability a runner can implement to
+// report how long its Shutdown may take.
+type runnerWithShutdownTimeout interface {
+	ShutdownTimeout() time.Duration
+}
+
 type RunnerWithInfo struct {
 	signature string
 	runner    foundation.Runner
@@ -393,6 +410,7 @@ func (r *Application) SetLocale(ctx context.Context, locale string) context.Cont
 func (r *Application) Shutdown() error {
 	r.cancel()
 
+	attempts := int(r.shutdownWait() / shutdownPollInterval)
 	i := 0
 	for {
 		running := ""
@@ -406,16 +424,35 @@ func (r *Application) Shutdown() error {
 		if running == "" {
 			break
 		}
-		if i > 100 {
+		if i > attempts {
 			return fmt.Errorf("timeout waiting for runner %s to stop", running)
 		}
 
 		i++
 
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(shutdownPollInterval)
 	}
 
 	return nil
+}
+
+// shutdownWait returns how long Shutdown waits for runners to stop. A runner that
+// reports its own budget gets that budget plus a grace period; other runners get
+// minShutdownWait.
+func (r *Application) shutdownWait() time.Duration {
+	wait := minShutdownWait
+	for _, runner := range r.runnersToRun {
+		reporter, ok := runner.runner.(runnerWithShutdownTimeout)
+		if !ok {
+			continue
+		}
+
+		if budget := reporter.ShutdownTimeout(); budget > 0 && budget+shutdownGrace > wait {
+			wait = budget + shutdownGrace
+		}
+	}
+
+	return wait
 }
 
 func (r *Application) Version() string {

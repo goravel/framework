@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/suite"
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/propagation"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
@@ -499,7 +499,11 @@ func (s *FactoryTestSuite) TestTelemetry_Integration() {
 
 	httpClient := concreteReq.HttpClient()
 	s.NotNil(httpClient.Transport)
-	s.IsType(&otelhttp.Transport{}, httpClient.Transport)
+
+	transportType := reflect.TypeOf(httpClient.Transport)
+	s.Require().NotNil(transportType)
+	s.Equal(reflect.Pointer, transportType.Kind())
+	s.Equal("go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp", transportType.Elem().PkgPath())
 
 	_, isPlainTransport := httpClient.Transport.(*http.Transport)
 	s.False(isPlainTransport)

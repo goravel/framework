@@ -45,15 +45,24 @@ func (r *TelemetryRunner) ShouldRun() bool {
 func (r *TelemetryRunner) Shutdown() error {
 	defer r.closeOnce.Do(func() { close(r.done) })
 
-	timeout := defaultShutdownTimeout
-	if r.config != nil {
-		timeout = r.config.GetDuration(configKeyShutdownTimeout, defaultShutdownTimeout)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), r.shutdownTimeout())
 	defer cancel()
 
 	return r.telemetry.Shutdown(ctx)
+}
+
+// ShutdownTimeout reports how long Shutdown may block, so the application waits
+// for the telemetry flush before it reports a timeout of its own.
+func (r *TelemetryRunner) ShutdownTimeout() time.Duration {
+	return r.shutdownTimeout()
+}
+
+func (r *TelemetryRunner) shutdownTimeout() time.Duration {
+	if r.config == nil {
+		return defaultShutdownTimeout
+	}
+
+	return r.config.GetDuration(configKeyShutdownTimeout, defaultShutdownTimeout)
 }
 
 func (r *TelemetryRunner) ShutdownPriority() int {
