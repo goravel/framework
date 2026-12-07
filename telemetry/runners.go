@@ -16,7 +16,10 @@ const (
 	configKeyShutdownTimeout = "telemetry.shutdown_timeout"
 )
 
-var _ contractsfoundation.RunnerWithShutdownPriority = (*TelemetryRunner)(nil)
+var (
+	_ contractsfoundation.RunnerWithShutdownPriority = (*TelemetryRunner)(nil)
+	_ contractsfoundation.RunnerWithShutdownTimeout  = (*TelemetryRunner)(nil)
+)
 
 type TelemetryRunner struct {
 	config    config.Config

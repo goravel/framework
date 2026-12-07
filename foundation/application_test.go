@@ -1438,6 +1438,7 @@ func (s *ApplicationTestSuite) TestShutdownWait() {
 		{name: "runner without budget", runners: []*RunnerWithInfo{{signature: "plain", runner: &plainRunner{}}}, want: 10 * time.Second},
 		{name: "budget above minimum", runners: []*RunnerWithInfo{{signature: "budget", runner: &budgetRunner{budget: 15 * time.Second}}}, want: 16 * time.Second},
 		{name: "budget below minimum", runners: []*RunnerWithInfo{{signature: "budget", runner: &budgetRunner{budget: time.Second}}}, want: 10 * time.Second},
+		{name: "largest budget in group wins", runners: []*RunnerWithInfo{{signature: "plain", runner: &plainRunner{}}, {signature: "budget", runner: &budgetRunner{budget: 20 * time.Second}}}, want: 21 * time.Second},
 	}
 
 	for _, tt := range tests {
@@ -1445,7 +1446,7 @@ func (s *ApplicationTestSuite) TestShutdownWait() {
 			s.SetupTest()
 			s.app.runnersToRun = tt.runners
 
-			s.Equal(tt.want, s.app.shutdownWait())
+			s.Equal(tt.want, s.app.shutdownWait(tt.runners))
 		})
 	}
 }
