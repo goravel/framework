@@ -34,9 +34,5 @@ func NewTransport(config contractsconfig.Config, telemetry contractstelemetry.Te
 		otelhttp.WithTracerProvider(telemetry.TracerProvider()),
 		otelhttp.WithMeterProvider(telemetry.MeterProvider()),
 		otelhttp.WithPropagators(telemetry.Propagator()),
-		// v0.73 defaults the client span to the method alone; keep the old name so dashboards keep working.
-		otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string {
-			return "HTTP " + r.Method
-		}),
 	)
 }

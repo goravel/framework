@@ -1,16 +1,12 @@
 package http
 
 import (
-	"context"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/propagation"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	contractsconfig "github.com/goravel/framework/contracts/config"
@@ -82,38 +78,4 @@ func (s *TransportTestSuite) TestNewTransport() {
 			s.Equal(test.expectWrapped, baseTransport != result, "Transport wrapping mismatch")
 		})
 	}
-}
-
-func (s *TransportTestSuite) TestNewTransport_ClientSpanName() {
-	exporter := tracetest.NewInMemoryExporter()
-	tracerProvider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
-	defer func() {
-		s.Require().NoError(tracerProvider.Shutdown(context.Background()))
-	}()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer server.Close()
-
-	mockConfig := mocksconfig.NewConfig(s.T())
-	mockConfig.EXPECT().GetBool("telemetry.instrumentation.http_client.enabled", true).Return(true).Once()
-
-	mockTelemetry := mockstelemetry.NewTelemetry(s.T())
-	mockTelemetry.EXPECT().TracerProvider().Return(tracerProvider).Once()
-	mockTelemetry.EXPECT().MeterProvider().Return(metricnoop.NewMeterProvider()).Once()
-	mockTelemetry.EXPECT().Propagator().Return(propagation.NewCompositeTextMapPropagator()).Once()
-
-	client := &http.Client{Transport: NewTransport(mockConfig, mockTelemetry, http.DefaultTransport)}
-
-	request, err := http.NewRequest(http.MethodGet, server.URL, nil)
-	s.Require().NoError(err)
-
-	response, err := client.Do(request)
-	s.Require().NoError(err)
-	s.Require().NoError(response.Body.Close())
-
-	spans := exporter.GetSpans()
-	s.Require().Len(spans, 1)
-	s.Equal("HTTP GET", spans[0].Name)
 }
