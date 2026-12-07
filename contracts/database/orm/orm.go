@@ -311,6 +311,13 @@ type Query interface {
 	WithTrashed() Query
 	// With returns a new query instance with the given relationships eager loaded.
 	With(query string, args ...any) Query
+	// WithCount selects the number of related records as an extra column. The relation is the Go field
+	// name of a relationship. The column is the relation in snake case with a "_count" suffix, such as
+	// "books_count" for "Books", and "Books as published_books_count" sets its name. The model needs a
+	// field for the column, such as `BooksCount int64` with the tag `gorm:"->"`. The callback receives a
+	// query on the related model and limits the records that are counted. The model of the query, from
+	// Model or the destination of Find, First or similar, must be set.
+	WithCount(relation string, callback ...func(Query) Query) Query
 }
 
 type QueryWithContext interface {

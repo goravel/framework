@@ -86,7 +86,7 @@ func (r *ToSql) Get(dest any) string {
 }
 
 func (r *ToSql) Pluck(column string, dest any) string {
-	query := r.query.addGlobalScopes().buildConditions()
+	query := r.query.withoutCounts().addGlobalScopes().buildConditions()
 
 	return r.sql(query.instance.Session(&gorm.Session{DryRun: true}).Pluck(column, dest))
 }
