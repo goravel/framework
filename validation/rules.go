@@ -1750,6 +1750,73 @@ func ruleEncoding(ctx *RuleContext) bool {
 
 // ---- Database Rules ----
 
+// databaseScalar returns a string binding for a column comparison.
+// It reports false for slices, arrays and maps.
+func databaseScalar(value any) (any, bool) {
+	switch v := value.(type) {
+	case nil:
+		return nil, true
+	case bool:
+		if v {
+			return "1", true
+		}
+
+		return "0", true
+	case string:
+		return v, true
+	}
+
+	rv := reflect.ValueOf(value)
+	if rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() == reflect.Uint8 {
+		return string(rv.Bytes()), true
+	}
+
+	switch rv.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return strconv.FormatInt(rv.Int(), 10), true
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return strconv.FormatUint(rv.Uint(), 10), true
+	case reflect.Float32:
+		return strconv.FormatFloat(rv.Float(), 'f', -1, 32), true
+	case reflect.Float64:
+		return strconv.FormatFloat(rv.Float(), 'f', -1, 64), true
+	case reflect.Slice, reflect.Array, reflect.Map:
+		return nil, false
+	}
+
+	return value, true
+}
+
+// databaseRuleValues returns the bindings the database rules check, one per array element.
+// A shape that holds no bindings reports false.
+func databaseRuleValues(value any) ([]any, bool) {
+	rv := reflect.ValueOf(value)
+	if !rv.IsValid() || (rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array) {
+		scalar, ok := databaseScalar(value)
+		if !ok {
+			return nil, false
+		}
+
+		return []any{scalar}, true
+	}
+
+	if rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() == reflect.Uint8 {
+		return []any{string(rv.Bytes())}, true
+	}
+
+	values := make([]any, 0, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		element, ok := databaseScalar(rv.Index(i).Interface())
+		if !ok {
+			return nil, false
+		}
+
+		values = append(values, element)
+	}
+
+	return values, true
+}
+
 // ruleExists validates that the given value exists in the specified database table.
 // Syntax: exists:table,column1,column2,...
 //   - table: required, supports "connection.table" format
@@ -1779,29 +1846,42 @@ func ruleExists(ctx *RuleContext) bool {
 		columns = []string{ctx.Attribute}
 	}
 
+	values, ok := databaseRuleValues(ctx.Value)
+	if !ok || len(values) == 0 {
+		return false
+	}
+
 	o := ormFacade.WithContext(ctx.Ctx)
 	if connection != "" {
 		o = o.Connection(connection)
 	}
-	query := o.Query().Table(table)
 
-	if len(columns) == 1 {
-		query = query.Where(columns[0], ctx.Value)
-	} else {
-		for i, col := range columns {
-			if i == 0 {
-				query = query.Where(col, ctx.Value)
-			} else {
-				query = query.OrWhere(col, ctx.Value)
+	check := func(value any) bool {
+		query := o.Query().Table(table)
+
+		if len(columns) == 1 {
+			query = query.Where(columns[0], value)
+		} else {
+			for i, col := range columns {
+				if i == 0 {
+					query = query.Where(col, value)
+				} else {
+					query = query.OrWhere(col, value)
+				}
 			}
+		}
+
+		exists, err := query.Exists()
+		return err == nil && exists
+	}
+
+	for _, value := range values {
+		if !check(value) {
+			return false
 		}
 	}
 
-	exists, err := query.Exists()
-	if err != nil {
-		return false
-	}
-	return exists
+	return true
 }
 
 // ruleUnique validates that the given value is unique in the specified database table.
@@ -1830,35 +1910,47 @@ func ruleUnique(ctx *RuleContext) bool {
 		column = ctx.Parameters[1]
 	}
 
-	o := ormFacade.WithContext(ctx.Ctx)
-	if connection != "" {
-		o = o.Connection(connection)
+	values, ok := databaseRuleValues(ctx.Value)
+	if !ok || len(values) == 0 {
+		return false
 	}
-	query := o.Query().Table(table).Where(column, ctx.Value)
 
 	// Handle except (ignore specific records for updates)
 	// Parameters: table, column, idColumn, except1, except2, ...
+	idColumn := "id"
+	var exceptValues []any
 	if len(ctx.Parameters) >= 4 {
-		idColumn := "id"
 		if ctx.Parameters[2] != "" {
 			idColumn = ctx.Parameters[2]
 		}
 
-		var exceptValues []any
 		for i := 3; i < len(ctx.Parameters); i++ {
 			if ctx.Parameters[i] != "" {
 				exceptValues = append(exceptValues, ctx.Parameters[i])
 			}
 		}
+	}
 
+	o := ormFacade.WithContext(ctx.Ctx)
+	if connection != "" {
+		o = o.Connection(connection)
+	}
+
+	check := func(value any) bool {
+		query := o.Query().Table(table).Where(column, value)
 		if len(exceptValues) > 0 {
 			query = query.WhereNotIn(idColumn, exceptValues)
 		}
+
+		count, err := query.Count()
+		return err == nil && count == 0
 	}
 
-	count, err := query.Count()
-	if err != nil {
-		return false
+	for _, value := range values {
+		if !check(value) {
+			return false
+		}
 	}
-	return count == 0
+
+	return true
 }
