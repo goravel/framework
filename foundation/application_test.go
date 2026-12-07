@@ -34,6 +34,7 @@ import (
 	foundationjson "github.com/goravel/framework/foundation/json"
 	mocksconfig "github.com/goravel/framework/mocks/config"
 	mocksconsole "github.com/goravel/framework/mocks/console"
+	mocksevent "github.com/goravel/framework/mocks/event"
 	mocksfoundation "github.com/goravel/framework/mocks/foundation"
 	mocksroute "github.com/goravel/framework/mocks/route"
 	mocksview "github.com/goravel/framework/mocks/view"
@@ -418,6 +419,15 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners() {
 				s.app.configureEventListeners() // Should not panic
 			},
 		},
+		{
+			name: "with empty registrations",
+			setup: func() {
+				builder := NewApplicationBuilder(s.app)
+				builder.eventListeners = func() []event.Registration { return nil }
+				s.app.builder = builder
+				s.app.configureEventListeners() // Should not panic
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -426,6 +436,105 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners() {
 			tt.setup()
 		})
 	}
+}
+
+func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() {
+	s.Run("registrations reach Listen in order", func() {
+		s.SetupTest()
+
+		listener := mocksevent.NewListener(s.T())
+		deprecatedEvent := mocksevent.NewEvent(s.T())
+		eventToListeners := map[event.Event][]event.Listener{deprecatedEvent: {listener}}
+
+		eventFacade := mocksevent.NewInstance(s.T())
+		register := eventFacade.EXPECT().Register(eventToListeners).Return().Once()
+		first := eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Name() == "order.shipped" && len(registration.Listeners) == 1
+		})).Return(nil).Once().NotBefore(register)
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Name() == "user.*" && len(registration.Listeners) == 1
+		})).Return(nil).Once().NotBefore(first)
+		s.app.Instance(binding.Event, eventFacade)
+
+		builder := NewApplicationBuilder(s.app)
+		builder.eventToListeners = func() map[event.Event][]event.Listener {
+			return eventToListeners
+		}
+		builder.eventListeners = func() []event.Registration {
+			return []event.Registration{
+				event.On(event.Name("order.shipped"), listener),
+				event.On(event.Name("user.*"), listener),
+			}
+		}
+		s.app.builder = builder
+
+		s.app.configureEventListeners()
+	})
+
+	s.Run("a registration error is reported and Build keeps going", func() {
+		s.SetupTest()
+
+		listener := mocksevent.NewListener(s.T())
+		eventFacade := mocksevent.NewInstance(s.T())
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Name() == "order.shipped"
+		})).Return(errors.New("boom")).Once()
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Name() == "user.*"
+		})).Return(nil).Once()
+		s.app.Instance(binding.Event, eventFacade)
+
+		builder := NewApplicationBuilder(s.app)
+		builder.eventListeners = func() []event.Registration {
+			return []event.Registration{
+				event.OnFunc(event.Name("order.shipped"), nil),
+				event.On(event.Name("user.*"), listener),
+			}
+		}
+		s.app.builder = builder
+
+		output := color.CaptureOutput(func(io.Writer) {
+			s.app.configureEventListeners()
+		})
+
+		s.Contains(output, "failed to register event listeners: boom")
+	})
+
+	s.Run("the closure form reaches Listen", func() {
+		s.SetupTest()
+
+		eventFacade := mocksevent.NewInstance(s.T())
+		// testify cannot compare func values, so match the form instead.
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Event() != nil && len(registration.Handlers) == 1
+		})).Return(nil).Once()
+		s.app.Instance(binding.Event, eventFacade)
+
+		builder := NewApplicationBuilder(s.app)
+		builder.eventListeners = func() []event.Registration {
+			return []event.Registration{event.Handle(func(evt *orderShippedEvent) error { return nil })}
+		}
+		s.app.builder = builder
+
+		s.app.configureEventListeners()
+	})
+
+	s.Run("no event facade is reported once", func() {
+		s.SetupTest()
+
+		listener := mocksevent.NewListener(s.T())
+		builder := NewApplicationBuilder(s.app)
+		builder.eventListeners = func() []event.Registration {
+			return []event.Registration{event.On(event.Name("order.shipped"), listener)}
+		}
+		s.app.builder = builder
+
+		output := color.CaptureOutput(func(io.Writer) {
+			s.app.configureEventListeners()
+		})
+
+		s.Contains(output, "Event facade not found")
+	})
 }
 
 func (s *ApplicationTestSuite) TestConfigureGrpc() {
@@ -1918,4 +2027,12 @@ func (s *ApplicationTestSuite) TestRestart_FlushesStateThroughRefresh() {
 	s.newRefreshApp(provider)
 
 	s.NoError(s.app.Restart())
+}
+
+// orderShippedEvent lets the Handle registration resolve an event type in the
+// ConfigureEventListeners tests.
+type orderShippedEvent struct{}
+
+func (r *orderShippedEvent) Handle(args []event.Arg) ([]event.Arg, error) {
+	return args, nil
 }

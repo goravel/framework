@@ -563,6 +563,10 @@ func (r *Application) configureModuleConfig() {
 	}
 }
 
+// configureEventListeners registers the listeners of the deprecated WithEvents
+// map, then the module ProvidesEvents and ProvidesEventListeners contributions,
+// then the WithEventListeners registrations. It runs after every service
+// provider has booted, so the event and queue facades are available.
 func (r *Application) configureEventListeners() {
 	// A copy: WithEvents may return the same map on every build.
 	eventToListeners := make(map[event.Event][]event.Listener)
@@ -576,15 +580,37 @@ func (r *Application) configureEventListeners() {
 		}
 	}
 
+	// Module registrations first, then the callback's, each in slice order.
+	var registrations []event.Registration
+	for _, module := range frameworkmodule.Providing[contractsmodule.ProvidesEventListeners](r.modules) {
+		registrations = append(registrations, module.EventListeners()...)
+	}
+	if r.builder.eventListeners != nil {
+		registrations = append(registrations, r.builder.eventListeners()...)
+	}
+
+	if len(eventToListeners) == 0 && len(registrations) == 0 {
+		return
+	}
+
+	eventFacade := r.MakeEvent()
+	if eventFacade == nil {
+		color.Errorln("Event facade not found, please install it first: ./artisan package:install Event")
+		return
+	}
+
 	if len(eventToListeners) > 0 {
-		eventFacade := r.MakeEvent()
-		if eventFacade == nil {
-			color.Errorln("Event facade not found, please install it first: ./artisan package:install Event")
-		} else {
-			// WithEvents carries the deprecated event.Listener, Register is
-			// the only entry accepting it.
-			//nolint:staticcheck
-			eventFacade.Register(eventToListeners)
+		// WithEvents carries the deprecated event.Listener, Register is
+		// the only entry accepting it.
+		//nolint:staticcheck
+		eventFacade.Register(eventToListeners)
+	}
+
+	for _, registration := range registrations {
+		// Listen normalizes every accepted form, so WithEventListeners accepts
+		// exactly what facades.Event().Listen accepts.
+		if err := eventFacade.Listen(registration); err != nil {
+			color.Errorln(errors.EventListenersFailed.Args(err))
 		}
 	}
 }

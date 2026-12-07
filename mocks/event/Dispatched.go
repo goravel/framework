@@ -115,53 +115,6 @@ func (_c *Dispatched_Args_Call) RunAndReturn(run func() []event.Arg) *Dispatched
 	return _c
 }
 
-// Event provides a mock function with no fields
-func (_m *Dispatched) Event() interface{} {
-	ret := _m.Called()
-
-	if len(ret) == 0 {
-		panic("no return value specified for Event")
-	}
-
-	var r0 interface{}
-	if rf, ok := ret.Get(0).(func() interface{}); ok {
-		r0 = rf()
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(interface{})
-		}
-	}
-
-	return r0
-}
-
-// Dispatched_Event_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Event'
-type Dispatched_Event_Call struct {
-	*mock.Call
-}
-
-// Event is a helper method to define mock.On call
-func (_e *Dispatched_Expecter) Event() *Dispatched_Event_Call {
-	return &Dispatched_Event_Call{Call: _e.mock.On("Event")}
-}
-
-func (_c *Dispatched_Event_Call) Run(run func()) *Dispatched_Event_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run()
-	})
-	return _c
-}
-
-func (_c *Dispatched_Event_Call) Return(_a0 interface{}) *Dispatched_Event_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *Dispatched_Event_Call) RunAndReturn(run func() interface{}) *Dispatched_Event_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // HasArg provides a mock function with given fields: value
 func (_m *Dispatched) HasArg(value interface{}) bool {
 	ret := _m.Called(value)
@@ -249,6 +202,51 @@ func (_c *Dispatched_Name_Call) Return(_a0 string) *Dispatched_Name_Call {
 }
 
 func (_c *Dispatched_Name_Call) RunAndReturn(run func() string) *Dispatched_Name_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Target provides a mock function with no fields
+func (_m *Dispatched) Target() event.Target {
+	ret := _m.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for Target")
+	}
+
+	var r0 event.Target
+	if rf, ok := ret.Get(0).(func() event.Target); ok {
+		r0 = rf()
+	} else {
+		r0 = ret.Get(0).(event.Target)
+	}
+
+	return r0
+}
+
+// Dispatched_Target_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Target'
+type Dispatched_Target_Call struct {
+	*mock.Call
+}
+
+// Target is a helper method to define mock.On call
+func (_e *Dispatched_Expecter) Target() *Dispatched_Target_Call {
+	return &Dispatched_Target_Call{Call: _e.mock.On("Target")}
+}
+
+func (_c *Dispatched_Target_Call) Run(run func()) *Dispatched_Target_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *Dispatched_Target_Call) Return(_a0 event.Target) *Dispatched_Target_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *Dispatched_Target_Call) RunAndReturn(run func() event.Target) *Dispatched_Target_Call {
 	_c.Call.Return(run)
 	return _c
 }

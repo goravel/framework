@@ -526,6 +526,39 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_Modules() {
 	s.Equal([]event.Listener{appListener, nil}, appListeners[:2])
 }
 
+type eventListenersModule struct {
+	testModule
+	registrations []event.Registration
+}
+
+func (m *eventListenersModule) EventListeners() []event.Registration { return m.registrations }
+
+func (s *ApplicationTestSuite) TestConfigureEventListeners_ModuleRegistrations() {
+	s.Run("module registrations run before the builder callback's", func() {
+		s.SetupTest()
+
+		moduleListener, builderListener := mocksevent.NewListener(s.T()), mocksevent.NewListener(s.T())
+		eventFacade := mocksevent.NewInstance(s.T())
+		moduleListen := eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Name() == "module.event" && len(registration.Listeners) == 1
+		})).Return(nil).Once()
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
+			return registration.Target.Name() == "builder.event" && len(registration.Listeners) == 1
+		})).Return(nil).Once().NotBefore(moduleListen)
+		s.app.Instance(binding.Event, eventFacade)
+
+		builder := NewApplicationBuilder(s.app)
+		builder.eventListeners = func() []event.Registration {
+			return []event.Registration{event.On(event.Name("builder.event"), builderListener)}
+		}
+		s.withModules(builder, &eventListenersModule{
+			testModule:    testModule{"blog"},
+			registrations: []event.Registration{event.On(event.Name("module.event"), moduleListener)},
+		})
+		s.app.configureEventListeners()
+	})
+}
+
 func (s *ApplicationTestSuite) TestConfigureRoutes_Modules() {
 	s.Run("module routes are registered in module order, after the app's", func() {
 		s.SetupTest()
