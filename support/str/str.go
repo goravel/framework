@@ -684,7 +684,7 @@ func (s *String) Split(pattern string, limit ...int) []string {
 // Squish returns the String instance with consecutive whitespace characters collapsed into a single space.
 func (s *String) Squish() *String {
 	leadWhitespace := regexp.MustCompile(`^[\s\p{Zs}]+|[\s\p{Zs}]+$`)
-	insideWhitespace := regexp.MustCompile(`[\s\p{Zs}]{2,}`)
+	insideWhitespace := regexp.MustCompile(`[\s\p{Zs}]+`)
 	s.value = leadWhitespace.ReplaceAllString(s.value, "")
 	s.value = insideWhitespace.ReplaceAllString(s.value, " ")
 	return s

@@ -572,6 +572,9 @@ func (s *StringTestSuite) TestSplit() {
 func (s *StringTestSuite) TestSquish() {
 	s.Equal("Hello World", Of("  Hello   World  ").Squish().String())
 	s.Equal("A B C", Of("A  B  C").Squish().String())
+	s.Equal("a b", Of("a\nb").Squish().String())
+	s.Equal("a b", Of("a\tb").Squish().String())
+	s.Equal("a b", Of("a\u00a0b").Squish().String())
 	s.Equal("Lorem ipsum dolor sit amet", Of(" Lorem   ipsum \n  dolor  sit \t amet ").Squish().String())
 	s.Equal("Leading and trailing spaces", Of("  Leading  "+
 		"and trailing "+
