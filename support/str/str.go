@@ -235,7 +235,7 @@ func (s *String) Excerpt(phrase string, options ...ExcerptOption) *String {
 			return s.Append(omission)
 		}).String()
 
-	s.value = Of(Substr(start, max(len(start)-radius, 0), radius)).LTrim("").
+	s.value = Of(Substr(start, max(utf8.RuneCountInString(start)-radius, 0), radius)).LTrim("").
 		Unless(func(s *String) bool {
 			return s.Exactly(start)
 		}, func(s *String) *String {
