@@ -968,7 +968,8 @@ func ruleUrl(ctx *RuleContext) bool {
 	if err != nil {
 		return false
 	}
-	return u.Scheme != "" && u.Host != ""
+	// Host holds a port-only value like ":80", so check the host name instead.
+	return u.Scheme != "" && u.Hostname() != ""
 }
 
 func ruleActiveUrl(ctx *RuleContext) bool {
