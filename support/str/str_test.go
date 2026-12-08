@@ -480,6 +480,7 @@ func (s *StringTestSuite) TestReplace() {
 	s.Equal("a1b2c3", Of("a1b2c3").Replace("\\d", "X", false).String())
 	s.Equal("hello-world", Of("hello.world").Replace(".", "-", false).String())
 	s.Equal("hello(world]", Of("hello[world]").Replace("[", "(", false).String())
+	s.Equal("$5", Of("Price").Replace("price", "$5", false).String())
 }
 
 func (s *StringTestSuite) TestReplaceEnd() {
