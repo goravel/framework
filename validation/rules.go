@@ -1010,7 +1010,8 @@ func ruleUrl(ctx *RuleContext) bool {
 	if err != nil {
 		return false
 	}
-	return u.Scheme != "" && u.Host != ""
+	// Host is not empty for "http://:80", where there is a port but no host name.
+	return u.Scheme != "" && u.Hostname() != ""
 }
 
 func ruleActiveUrl(ctx *RuleContext) bool {
