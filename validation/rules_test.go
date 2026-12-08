@@ -1611,9 +1611,14 @@ func (s *RulesTestSuite) TestUrl() {
 		{"pass_with_query", map[string]any{"x": "https://example.com/path?q=test&a=1"}, map[string]any{"x": "url"}, false},
 		{"pass_with_fragment", map[string]any{"x": "https://example.com/page#section"}, map[string]any{"x": "url"}, false},
 		{"pass_ftp", map[string]any{"x": "ftp://files.example.com"}, map[string]any{"x": "url"}, false},
+		{"pass_ipv6_with_port", map[string]any{"x": "http://[::1]:80"}, map[string]any{"x": "url"}, false},
+		{"pass_localhost", map[string]any{"x": "http://localhost"}, map[string]any{"x": "url"}, false},
 		{"fail_no_scheme", map[string]any{"x": "goravel.dev"}, map[string]any{"x": "url"}, true},
 		{"fail_plain_string", map[string]any{"x": "not a url"}, map[string]any{"x": "url"}, true},
 		{"fail_just_path", map[string]any{"x": "/path/to/file"}, map[string]any{"x": "url"}, true},
+		{"fail_port_without_host", map[string]any{"x": "http://:80"}, map[string]any{"x": "url"}, true},
+		{"fail_port_without_host_with_path", map[string]any{"x": "http://:8080/path"}, map[string]any{"x": "url"}, true},
+		{"fail_ftp_port_without_host", map[string]any{"x": "ftp://:"}, map[string]any{"x": "url"}, true},
 	}
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
