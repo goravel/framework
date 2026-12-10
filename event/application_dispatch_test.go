@@ -49,7 +49,7 @@ func TestApplication_DispatchName(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
 	var received []any
-	assert.NoError(t, app.Listen(event.OnFunc(event.Name("app.started"), func(evt any, args ...any) error {
+	assert.NoError(t, app.Listen(event.OnFunc(event.Name("app.*"), func(evt any, args ...any) error {
 		received = append(received, evt, args)
 
 		return nil
