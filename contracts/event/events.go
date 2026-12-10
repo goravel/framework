@@ -3,8 +3,13 @@ package event
 type Instance interface {
 	// Dispatch fires the event selected by target and calls all the listeners
 	// registered for it. A name target carries no value, so its listeners
-	// receive the name string; a value target carries the event itself.
-	Dispatch(target Target, args ...Arg) Result
+	// receive the name string; a value target carries the event itself. args is
+	// the payload, the event's Handle prepares it before the listeners see it.
+	Dispatch(target Target, args []Arg) Result
+	// DispatchName fires the event registered under name and calls all its
+	// listeners, the short form of Dispatch(Name(name), nil) for the events
+	// that carry no payload.
+	DispatchName(name string) Result
 	// Fake records the dispatched events instead of calling their listeners,
 	// until Reset is called on the returned Fake. With no targets every event
 	// is faked; otherwise only the ones selected by the targets are, as names

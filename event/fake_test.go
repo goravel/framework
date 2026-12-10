@@ -19,7 +19,7 @@ func TestFake_RecordsInsteadOfCallingListeners(t *testing.T) {
 
 	fake := app.Fake()
 	evt := &userCreated{}
-	result := app.Dispatch(event.Of(evt), event.Arg{Type: "string", Value: "goravel"})
+	result := app.Dispatch(event.Of(evt), []event.Arg{{Type: "string", Value: "goravel"}})
 
 	assert.False(t, result.Failed())
 	assert.Empty(t, listener.args)
@@ -51,7 +51,7 @@ func TestFake_DoesNotRunEventHandle(t *testing.T) {
 
 	fake := app.Fake()
 
-	assert.False(t, app.Dispatch(event.Of(&panickingEvent{})).Failed())
+	assert.False(t, app.Dispatch(event.Of(&panickingEvent{}), nil).Failed())
 	assert.True(t, fake.AssertDispatched(event.Of(&panickingEvent{})))
 }
 
@@ -59,7 +59,7 @@ func TestFake_RecordsEventsWithoutListeners(t *testing.T) {
 	app := newFakeTestApp(t)
 	fake := app.Fake()
 
-	app.Dispatch(event.Name("app.started"))
+	app.DispatchName("app.started")
 
 	assert.True(t, fake.AssertDispatched(event.Name("app.started")))
 }
@@ -74,9 +74,9 @@ func TestFake_OnlyTheGivenEvents(t *testing.T) {
 
 	fake := app.Fake(event.Of(&userCreated{}), event.Name("order.*"))
 
-	app.Dispatch(event.Of(&userCreated{}))
-	app.Dispatch(event.Of(&userUpdated{}))
-	app.Dispatch(event.Name("order.shipped"))
+	app.Dispatch(event.Of(&userCreated{}), nil)
+	app.Dispatch(event.Of(&userUpdated{}), nil)
+	app.DispatchName("order.shipped")
 
 	assert.Empty(t, created.args)
 	assert.Len(t, updated.args, 1)
@@ -92,7 +92,7 @@ func TestFake_InvalidEventFakesNothing(t *testing.T) {
 	assert.NoError(t, app.Listen(event.On(event.Of(&userCreated{}), listener)))
 
 	fake := app.Fake(event.Of(nil))
-	app.Dispatch(event.Of(&userCreated{}))
+	app.Dispatch(event.Of(&userCreated{}), nil)
 
 	assert.Len(t, listener.args, 1)
 	assert.True(t, fake.AssertNothingDispatched())
@@ -102,9 +102,9 @@ func TestFake_WildcardLookup(t *testing.T) {
 	app := newFakeTestApp(t)
 	fake := app.Fake()
 
-	app.Dispatch(event.Name("user.created"))
-	app.Dispatch(event.Name("user.deleted"))
-	app.Dispatch(event.Name("order.shipped"))
+	app.DispatchName("user.created")
+	app.DispatchName("user.deleted")
+	app.DispatchName("order.shipped")
 
 	assert.Len(t, fake.Dispatched(event.Name("user.*")), 2)
 	assert.True(t, fake.AssertDispatchedTimes(event.Name("*"), 3))
@@ -118,11 +118,11 @@ func TestFake_CallingFakeAgainKeepsTheRecords(t *testing.T) {
 	assert.NoError(t, app.Listen(event.On(event.Of(&userCreated{}), listener)))
 
 	fake := app.Fake()
-	app.Dispatch(event.Of(&userCreated{}))
+	app.Dispatch(event.Of(&userCreated{}), nil)
 
 	// The faked events are replaced, so userCreated reaches its listener again.
 	assert.Same(t, fake, app.Fake(event.Of(&userUpdated{})))
-	app.Dispatch(event.Of(&userCreated{}))
+	app.Dispatch(event.Of(&userCreated{}), nil)
 
 	assert.Len(t, listener.args, 1)
 	assert.True(t, fake.AssertDispatchedTimes(event.Of(&userCreated{}), 1))
@@ -134,12 +134,12 @@ func TestFake_Reset(t *testing.T) {
 	assert.NoError(t, app.Listen(event.On(event.Of(&userCreated{}), listener)))
 
 	fake := app.Fake()
-	app.Dispatch(event.Of(&userCreated{}))
+	app.Dispatch(event.Of(&userCreated{}), nil)
 	fake.Reset()
 
 	assert.True(t, fake.AssertNothingDispatched())
 
-	app.Dispatch(event.Of(&userCreated{}))
+	app.Dispatch(event.Of(&userCreated{}), nil)
 
 	assert.Len(t, listener.args, 1)
 	assert.True(t, fake.AssertNothingDispatched())
@@ -202,7 +202,7 @@ func TestFake_RecordsAreCopies(t *testing.T) {
 	fake := app.Fake()
 
 	args := []event.Arg{{Type: "string", Value: "goravel"}}
-	app.Dispatch(event.Name("app.started"), args...)
+	app.Dispatch(event.Name("app.started"), args)
 	args[0].Value = "changed"
 
 	dispatched := fake.Dispatched(event.Name("app.started"))
@@ -216,7 +216,7 @@ func TestFake_RecordsAreCopies(t *testing.T) {
 func TestFake_FiltersMayCallTheFake(t *testing.T) {
 	app := newFakeTestApp(t)
 	fake := app.Fake()
-	app.Dispatch(event.Name("app.started"))
+	app.DispatchName("app.started")
 
 	assert.True(t, fake.AssertDispatched(event.Name("app.started"), func(event.Dispatched) bool {
 		return fake.AssertDispatchedTimes(event.Name("app.started"), 1)
@@ -232,7 +232,7 @@ func TestFake_Concurrent(t *testing.T) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			app.Dispatch(event.Name("app.started"))
+			app.DispatchName("app.started")
 		}()
 		go func() {
 			defer wg.Done()

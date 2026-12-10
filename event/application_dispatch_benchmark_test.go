@@ -56,7 +56,7 @@ func BenchmarkDispatch(b *testing.B) {
 			b.ReportAllocs()
 
 			for b.Loop() {
-				app.Dispatch(event.Name("user.created"), args...)
+				app.Dispatch(event.Name("user.created"), args)
 			}
 		})
 
@@ -66,7 +66,7 @@ func BenchmarkDispatch(b *testing.B) {
 
 			i := 0
 			for b.Loop() {
-				app.Dispatch(event.Name(names[i%len(names)]), args...)
+				app.Dispatch(event.Name(names[i%len(names)]), args)
 				i++
 			}
 		})

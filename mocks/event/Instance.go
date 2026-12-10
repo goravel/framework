@@ -21,23 +21,16 @@ func (_m *Instance) EXPECT() *Instance_Expecter {
 }
 
 // Dispatch provides a mock function with given fields: target, args
-func (_m *Instance) Dispatch(target event.Target, args ...event.Arg) event.Result {
-	_va := make([]interface{}, len(args))
-	for _i := range args {
-		_va[_i] = args[_i]
-	}
-	var _ca []interface{}
-	_ca = append(_ca, target)
-	_ca = append(_ca, _va...)
-	ret := _m.Called(_ca...)
+func (_m *Instance) Dispatch(target event.Target, args []event.Arg) event.Result {
+	ret := _m.Called(target, args)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Dispatch")
 	}
 
 	var r0 event.Result
-	if rf, ok := ret.Get(0).(func(event.Target, ...event.Arg) event.Result); ok {
-		r0 = rf(target, args...)
+	if rf, ok := ret.Get(0).(func(event.Target, []event.Arg) event.Result); ok {
+		r0 = rf(target, args)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(event.Result)
@@ -54,21 +47,14 @@ type Instance_Dispatch_Call struct {
 
 // Dispatch is a helper method to define mock.On call
 //   - target event.Target
-//   - args ...event.Arg
-func (_e *Instance_Expecter) Dispatch(target interface{}, args ...interface{}) *Instance_Dispatch_Call {
-	return &Instance_Dispatch_Call{Call: _e.mock.On("Dispatch",
-		append([]interface{}{target}, args...)...)}
+//   - args []event.Arg
+func (_e *Instance_Expecter) Dispatch(target interface{}, args interface{}) *Instance_Dispatch_Call {
+	return &Instance_Dispatch_Call{Call: _e.mock.On("Dispatch", target, args)}
 }
 
-func (_c *Instance_Dispatch_Call) Run(run func(target event.Target, args ...event.Arg)) *Instance_Dispatch_Call {
+func (_c *Instance_Dispatch_Call) Run(run func(target event.Target, args []event.Arg)) *Instance_Dispatch_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		variadicArgs := make([]event.Arg, len(args)-1)
-		for i, a := range args[1:] {
-			if a != nil {
-				variadicArgs[i] = a.(event.Arg)
-			}
-		}
-		run(args[0].(event.Target), variadicArgs...)
+		run(args[0].(event.Target), args[1].([]event.Arg))
 	})
 	return _c
 }
@@ -78,7 +64,55 @@ func (_c *Instance_Dispatch_Call) Return(_a0 event.Result) *Instance_Dispatch_Ca
 	return _c
 }
 
-func (_c *Instance_Dispatch_Call) RunAndReturn(run func(event.Target, ...event.Arg) event.Result) *Instance_Dispatch_Call {
+func (_c *Instance_Dispatch_Call) RunAndReturn(run func(event.Target, []event.Arg) event.Result) *Instance_Dispatch_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DispatchName provides a mock function with given fields: name
+func (_m *Instance) DispatchName(name string) event.Result {
+	ret := _m.Called(name)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DispatchName")
+	}
+
+	var r0 event.Result
+	if rf, ok := ret.Get(0).(func(string) event.Result); ok {
+		r0 = rf(name)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(event.Result)
+		}
+	}
+
+	return r0
+}
+
+// Instance_DispatchName_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DispatchName'
+type Instance_DispatchName_Call struct {
+	*mock.Call
+}
+
+// DispatchName is a helper method to define mock.On call
+//   - name string
+func (_e *Instance_Expecter) DispatchName(name interface{}) *Instance_DispatchName_Call {
+	return &Instance_DispatchName_Call{Call: _e.mock.On("DispatchName", name)}
+}
+
+func (_c *Instance_DispatchName_Call) Run(run func(name string)) *Instance_DispatchName_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(string))
+	})
+	return _c
+}
+
+func (_c *Instance_DispatchName_Call) Return(_a0 event.Result) *Instance_DispatchName_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *Instance_DispatchName_Call) RunAndReturn(run func(string) event.Result) *Instance_DispatchName_Call {
 	_c.Call.Return(run)
 	return _c
 }

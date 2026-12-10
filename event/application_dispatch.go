@@ -26,13 +26,19 @@ var (
 // registered for it, both the ones registered on the event itself and the ones
 // registered on a matching wildcard pattern. Every listener runs, the returned
 // result carries the errors of the ones that failed.
-func (app *Application) Dispatch(target event.Target, args ...event.Arg) event.Result {
+func (app *Application) Dispatch(target event.Target, args []event.Arg) event.Result {
 	name, err := targetName(target)
 	if err != nil {
 		return newResult([]error{err})
 	}
 
 	return newResult(dispatch(app.queue, app.fake, target, name, app.prepareListeners(name), args, dispatchModeDispatch))
+}
+
+// DispatchName fires the event registered under name, the short form of
+// Dispatch(Name(name), nil) for the events that carry no payload.
+func (app *Application) DispatchName(name string) event.Result {
+	return app.Dispatch(event.Name(name), nil)
 }
 
 // dispatch is the single pipeline behind both Dispatch and the deprecated Task.
