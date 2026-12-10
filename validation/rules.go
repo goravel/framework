@@ -524,6 +524,10 @@ func ruleInteger(ctx *RuleContext) bool {
 }
 
 func ruleNumeric(ctx *RuleContext) bool {
+	if s, ok := ctx.Value.(string); ok {
+		_, err := parsePlainFloat(s)
+		return err == nil
+	}
 	_, err := cast.ToFloat64E(ctx.Value)
 	return err == nil
 }
@@ -546,11 +550,11 @@ func ruleBoolean(ctx *RuleContext) bool {
 }
 
 func ruleFloat(ctx *RuleContext) bool {
-	switch ctx.Value.(type) {
+	switch v := ctx.Value.(type) {
 	case float32, float64:
 		return true
 	case string:
-		_, err := strconv.ParseFloat(ctx.Value.(string), 64)
+		_, err := parsePlainFloat(v)
 		return err == nil
 	}
 	return false
@@ -816,7 +820,7 @@ func ruleDecimal(ctx *RuleContext) bool {
 	}
 
 	// Must be numeric
-	if _, err := strconv.ParseFloat(s, 64); err != nil {
+	if _, err := parsePlainFloat(s); err != nil {
 		return false
 	}
 
@@ -863,7 +867,7 @@ func ruleMinDigits(ctx *RuleContext) bool {
 		return false
 	}
 	// Must be numeric
-	if _, err = strconv.ParseFloat(s, 64); err != nil {
+	if _, err = parsePlainFloat(s); err != nil {
 		return false
 	}
 	return digitCount >= minV
@@ -885,7 +889,7 @@ func ruleMaxDigits(ctx *RuleContext) bool {
 	if err != nil {
 		return false
 	}
-	if _, err = strconv.ParseFloat(s, 64); err != nil {
+	if _, err = parsePlainFloat(s); err != nil {
 		return false
 	}
 	return digitCount <= maxV
