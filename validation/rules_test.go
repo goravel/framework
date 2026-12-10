@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
@@ -4407,5 +4408,54 @@ func (s *RulesTestSuite) TestDeprecatedAliases() {
 			v := s.makeValidator(tt.data, tt.rules)
 			s.Equal(tt.fails, v.Fails())
 		})
+	}
+}
+
+func TestNumericRulesRejectNonDecimalSyntax(t *testing.T) {
+	rules := []struct {
+		name   string
+		rule   func(*RuleContext) bool
+		params []string
+	}{
+		// The parameters keep every value inside the rule's own limits, so only
+		// the number syntax decides the result.
+		{"numeric", ruleNumeric, nil},
+		{"float", ruleFloat, nil},
+		{"decimal", ruleDecimal, []string{"0", "2"}},
+		{"min_digits", ruleMinDigits, []string{"0"}},
+		{"max_digits", ruleMaxDigits, []string{"3"}},
+	}
+
+	rejected := []struct{ name, value string }{
+		{"nan", "NaN"},
+		{"inf", "Inf"},
+		{"plus_inf", "+Inf"},
+		{"minus_inf", "-Inf"},
+		{"infinity", "Infinity"},
+		{"minus_infinity", "-Infinity"},
+		{"hex_float", "0x1p4"},
+		{"underscore", "1_0"},
+	}
+	accepted := []struct{ name, value string }{
+		{"integer", "12"},
+		{"negative_float", "-1.5"},
+		{"signed_leading_dot", "+.5"},
+		{"exponent", "1e3"},
+		{"padded_integer", " 7 "},
+	}
+
+	for _, r := range rules {
+		for _, tt := range rejected {
+			t.Run(r.name+"/rejects_"+tt.name, func(t *testing.T) {
+				assert.False(t, r.rule(&RuleContext{Value: tt.value, Parameters: r.params}),
+					"%s must reject %q", r.name, tt.value)
+			})
+		}
+		for _, tt := range accepted {
+			t.Run(r.name+"/accepts_"+tt.name, func(t *testing.T) {
+				assert.True(t, r.rule(&RuleContext{Value: tt.value, Parameters: r.params}),
+					"%s must accept %q", r.name, tt.value)
+			})
+		}
 	}
 }
