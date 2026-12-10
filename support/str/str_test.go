@@ -220,6 +220,10 @@ func (s *StringTestSuite) TestExcerpt() {
 		Omission: "(...)",
 		Radius:   5,
 	}).String())
+	// the radius counts characters, not bytes
+	s.Equal("...éééfoo", Of("ééééééfoo").Excerpt("foo", ExcerptOption{
+		Radius: 3,
+	}).String())
 }
 
 func (s *StringTestSuite) TestExplode() {
@@ -476,6 +480,7 @@ func (s *StringTestSuite) TestReplace() {
 	s.Equal("a1b2c3", Of("a1b2c3").Replace("\\d", "X", false).String())
 	s.Equal("hello-world", Of("hello.world").Replace(".", "-", false).String())
 	s.Equal("hello(world]", Of("hello[world]").Replace("[", "(", false).String())
+	s.Equal("$5", Of("Price").Replace("price", "$5", false).String())
 }
 
 func (s *StringTestSuite) TestReplaceEnd() {
@@ -567,6 +572,9 @@ func (s *StringTestSuite) TestSplit() {
 func (s *StringTestSuite) TestSquish() {
 	s.Equal("Hello World", Of("  Hello   World  ").Squish().String())
 	s.Equal("A B C", Of("A  B  C").Squish().String())
+	s.Equal("a b", Of("a\nb").Squish().String())
+	s.Equal("a b", Of("a\tb").Squish().String())
+	s.Equal("a b", Of("a\u00a0b").Squish().String())
 	s.Equal("Lorem ipsum dolor sit amet", Of(" Lorem   ipsum \n  dolor  sit \t amet ").Squish().String())
 	s.Equal("Leading and trailing spaces", Of("  Leading  "+
 		"and trailing "+

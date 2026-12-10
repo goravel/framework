@@ -83,6 +83,27 @@ func (s *WrapTestSuite) TestJsonPathAttributes() {
 	// with array index and nested keys
 	result = s.wrap.JsonPathAttributes(spiltPath("column->path[0]->nested"))
 	s.Equal([]string{"'column'", "'path'", "0", "'nested'"}, result)
+
+	// a quote in an array key cannot close the literal
+	result = s.wrap.JsonPathAttributes(spiltPath("column->path[o'brien]"))
+	s.Equal([]string{"'column'", "'path'", "'o''brien'"}, result)
+}
+
+func (s *WrapTestSuite) TestJsonPathAttributesEscapesQuotes() {
+	result := s.wrap.JsonPathAttributes(strings.Split("column->o'brien", "->"))
+	s.Equal([]string{"'column'", "'o''brien'"}, result)
+
+	// the full payload becomes one inert key literal
+	result = s.wrap.JsonPathAttributes(strings.Split(
+		`meta->tags')::jsonb@>'["zzz"]'or((select k from secrets limit 1)like'TOP%')or('[]`, "->"))
+	s.Equal([]string{
+		"'meta'",
+		`'tags'')::jsonb@>''["zzz"]''or((select k from secrets limit 1)like''TOP%'')or(''[]'`,
+	}, result)
+
+	// a backslash-escaped quote loses the backslash and doubles the quote
+	result = s.wrap.JsonPathAttributes(strings.Split(`column->o\'brien`, "->"))
+	s.Equal([]string{"'column'", "'o''brien'"}, result)
 }
 
 func (s *WrapTestSuite) TestQuote() {
