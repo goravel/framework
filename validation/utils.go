@@ -654,6 +654,22 @@ func getSize(val any, attrType string) (float64, bool) {
 	}
 }
 
+// plainNumberRegex matches the decimal number syntax only. strconv.ParseFloat
+// also accepts "NaN", "Inf", "Infinity", hexadecimal floats ("0x1p4") and
+// underscores ("1_0"), which are not numbers in form input.
+var plainNumberRegex = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
+
+// parsePlainFloat parses s as a decimal number and ignores surrounding spaces.
+// It rejects the extra forms strconv.ParseFloat accepts, so every numeric rule
+// agrees on what a number is.
+func parsePlainFloat(s string) (float64, error) {
+	s = strings.TrimSpace(s)
+	if !plainNumberRegex.MatchString(s) {
+		return 0, strconv.ErrSyntax
+	}
+	return strconv.ParseFloat(s, 64)
+}
+
 // parseDateValue attempts to parse a date from a value or field reference.
 func parseDateValue(val string, data *DataBag) (time.Time, bool) {
 	// Try as a field reference first
