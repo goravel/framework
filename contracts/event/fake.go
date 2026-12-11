@@ -5,8 +5,8 @@ package event
 //
 // Every assertion takes a target: an event value, matched by its name, or a
 // string. A string in a dispatched assertion is a name or a wildcard pattern
-// such as "user.*". A string in a listening assertion is the exact registered
-// event name.
+// such as "user.*". A string in a listening assertion is the event name to look
+// up, and a listener registered on a matching wildcard pattern is still found.
 type Fake interface {
 	// AssertDispatched reports whether target was dispatched, and when
 	// assertions are given, whether one of its dispatches matches all of them.

@@ -54,7 +54,7 @@ type Entry struct {
 	// Name is the event name or wildcard pattern, set by OnName.
 	Name string
 	// Event is the event value, set by On, OnFunc and Handle. Listen derives the
-	// name from it with getEventName.
+	// name from its type.
 	Event     Event
 	Listeners []Listener
 	Funcs     []ListenerFunc

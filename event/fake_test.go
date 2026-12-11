@@ -113,6 +113,19 @@ func TestFake_WildcardLookup(t *testing.T) {
 	assert.False(t, fake.AssertDispatched(nil))
 }
 
+func TestFake_DispatchedName(t *testing.T) {
+	app := newFakeTestApp(t)
+	fake := app.Fake()
+
+	app.DispatchName("user.created")
+	app.DispatchName("user.deleted")
+
+	assert.Len(t, fake.DispatchedName("user.created"), 1)
+	// A pattern is compared as a literal name, so it matches no record.
+	assert.Empty(t, fake.DispatchedName("user.*"))
+	assert.Empty(t, fake.DispatchedName("user.created", func(event.Dispatched) bool { return false }))
+}
+
 func TestFake_CallingFakeAgainKeepsTheRecords(t *testing.T) {
 	app := newFakeTestApp(t)
 	listener := &recordingListener{signature: "listener"}

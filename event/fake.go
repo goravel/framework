@@ -90,9 +90,21 @@ func (r *Fake) Dispatched(target any, filter ...func(dispatched event.Dispatched
 	})
 }
 
-// DispatchedName reads the records of one exact name.
+// DispatchedName returns the records recorded under the exact name.
 func (r *Fake) DispatchedName(name string, filter ...func(dispatched event.Dispatched) bool) []event.Dispatched {
-	return r.Dispatched(name, filter...)
+	var records []event.Dispatched
+	r.mu.RLock()
+	for _, record := range r.dispatched {
+		if record.name == name {
+			records = append(records, record)
+		}
+	}
+	r.mu.RUnlock()
+
+	// Filters run without the lock, so they may call the fake again.
+	return slices.DeleteFunc(records, func(record event.Dispatched) bool {
+		return !matchesAll(record, filter)
+	})
 }
 
 func (r *Fake) Reset() {
@@ -181,22 +193,11 @@ func recordPattern(target any) (string, bool) {
 	}
 }
 
-// listenName turns a target into the exact event name to look listeners up by.
-// A string is the registered name; a pattern is not a name.
+// listenName resolves the event name a listening assertion looks up. A string is
+// taken as the name itself, not as a pattern, which is why a pattern finds
+// nothing.
 func listenName(target any) (string, bool) {
-	switch value := target.(type) {
-	case string:
-		return value, value != ""
-	case event.Event:
-		name, err := getEventName(value)
-		if err != nil {
-			return "", false
-		}
-
-		return name, true
-	default:
-		return "", false
-	}
+	return recordPattern(target)
 }
 
 func matchesAll(dispatched event.Dispatched, filters []func(dispatched event.Dispatched) bool) bool {
