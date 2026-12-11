@@ -194,8 +194,8 @@ func recordPattern(target any) (string, bool) {
 }
 
 // listenName resolves the event name a listening assertion looks up. A string is
-// taken as the name itself, not as a pattern, which is why a pattern finds
-// nothing.
+// taken as the name itself, not as a pattern, so "user.*" looks up that exact
+// registration instead of every matching name.
 func listenName(target any) (string, bool) {
 	return recordPattern(target)
 }
