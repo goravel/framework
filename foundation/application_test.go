@@ -420,10 +420,10 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners() {
 			},
 		},
 		{
-			name: "with empty registrations",
+			name: "with empty entries",
 			setup: func() {
 				builder := NewApplicationBuilder(s.app)
-				builder.eventListeners = func() []event.Registration { return nil }
+				builder.eventListeners = func() []event.Entry { return nil }
 				s.app.builder = builder
 				s.app.configureEventListeners() // Should not panic
 			},
@@ -439,7 +439,7 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners() {
 }
 
 func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() {
-	s.Run("registrations reach Listen in order", func() {
+	s.Run("entries reach Listen in order", func() {
 		s.SetupTest()
 
 		listener := mocksevent.NewListener(s.T())
@@ -448,11 +448,11 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 
 		eventFacade := mocksevent.NewInstance(s.T())
 		register := eventFacade.EXPECT().Register(eventToListeners).Return().Once()
-		first := eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
-			return registration.Target.Name() == "order.shipped" && len(registration.Listeners) == 1
+		first := eventFacade.EXPECT().Listen(mock.MatchedBy(func(entry event.Entry) bool {
+			return entry.Name == "order.shipped" && len(entry.Listeners) == 1
 		})).Return(nil).Once().NotBefore(register)
-		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
-			return registration.Target.Name() == "user.*" && len(registration.Listeners) == 1
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(entry event.Entry) bool {
+			return entry.Name == "user.*" && len(entry.Listeners) == 1
 		})).Return(nil).Once().NotBefore(first)
 		s.app.Instance(binding.Event, eventFacade)
 
@@ -460,10 +460,10 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 		builder.eventToListeners = func() map[event.Event][]event.Listener {
 			return eventToListeners
 		}
-		builder.eventListeners = func() []event.Registration {
-			return []event.Registration{
-				event.On(event.Name("order.shipped"), listener),
-				event.On(event.Name("user.*"), listener),
+		builder.eventListeners = func() []event.Entry {
+			return []event.Entry{
+				event.OnName("order.shipped", listener),
+				event.OnName("user.*", listener),
 			}
 		}
 		s.app.builder = builder
@@ -471,24 +471,24 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 		s.app.configureEventListeners()
 	})
 
-	s.Run("a registration error is reported and Build keeps going", func() {
+	s.Run("an entry error is reported and Build keeps going", func() {
 		s.SetupTest()
 
 		listener := mocksevent.NewListener(s.T())
 		eventFacade := mocksevent.NewInstance(s.T())
-		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
-			return registration.Target.Name() == "order.shipped"
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(entry event.Entry) bool {
+			return entry.Event != nil && len(entry.Funcs) == 1
 		})).Return(errors.New("boom")).Once()
-		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
-			return registration.Target.Name() == "user.*"
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(entry event.Entry) bool {
+			return entry.Name == "user.*"
 		})).Return(nil).Once()
 		s.app.Instance(binding.Event, eventFacade)
 
 		builder := NewApplicationBuilder(s.app)
-		builder.eventListeners = func() []event.Registration {
-			return []event.Registration{
-				event.OnFunc(event.Name("order.shipped"), nil),
-				event.On(event.Name("user.*"), listener),
+		builder.eventListeners = func() []event.Entry {
+			return []event.Entry{
+				event.OnFunc(&orderShippedEvent{}, nil),
+				event.OnName("user.*", listener),
 			}
 		}
 		s.app.builder = builder
@@ -505,14 +505,14 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 
 		eventFacade := mocksevent.NewInstance(s.T())
 		// testify cannot compare func values, so match the form instead.
-		eventFacade.EXPECT().Listen(mock.MatchedBy(func(registration event.Registration) bool {
-			return registration.Target.Event() != nil && len(registration.Handlers) == 1
+		eventFacade.EXPECT().Listen(mock.MatchedBy(func(entry event.Entry) bool {
+			return entry.Event != nil && len(entry.Handlers) == 1
 		})).Return(nil).Once()
 		s.app.Instance(binding.Event, eventFacade)
 
 		builder := NewApplicationBuilder(s.app)
-		builder.eventListeners = func() []event.Registration {
-			return []event.Registration{event.Handle(func(evt *orderShippedEvent) error { return nil })}
+		builder.eventListeners = func() []event.Entry {
+			return []event.Entry{event.Handle(func(evt *orderShippedEvent) error { return nil })}
 		}
 		s.app.builder = builder
 
@@ -524,8 +524,8 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 
 		listener := mocksevent.NewListener(s.T())
 		builder := NewApplicationBuilder(s.app)
-		builder.eventListeners = func() []event.Registration {
-			return []event.Registration{event.On(event.Name("order.shipped"), listener)}
+		builder.eventListeners = func() []event.Entry {
+			return []event.Entry{event.OnName("order.shipped", listener)}
 		}
 		s.app.builder = builder
 

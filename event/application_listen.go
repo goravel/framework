@@ -80,15 +80,14 @@ func (j *queueJob) Handle(args ...any) (err error) {
 	return j.listener.Handle(eventName, args[1:]...)
 }
 
-// Listen registers the listeners of one registration on its target event, see
-// event.Instance for the accepted forms.
-func (app *Application) Listen(registration event.Registration) error {
-	name, err := targetName(registration.Target)
+// Listen registers the listeners of one entry, see event.Instance.
+func (app *Application) Listen(entry event.Entry) error {
+	name, err := entryName(entry)
 	if err != nil {
 		return err
 	}
 
-	normalized, err := normalizeListeners(name, registration)
+	normalized, err := normalizeListeners(name, entry)
 	if err != nil {
 		return err
 	}
@@ -106,13 +105,13 @@ func (app *Application) Listen(registration event.Registration) error {
 	return stderrors.Join(errs...)
 }
 
-// normalizeListeners turns every listener form of a registration into its
-// internal representation, rejecting all of them before anything is registered.
-func normalizeListeners(name string, registration event.Registration) ([]*listener, error) {
-	normalized := make([]*listener, 0, len(registration.Listeners)+len(registration.Funcs)+len(registration.Handlers))
+// normalizeListeners turns every listener form of an entry into its internal
+// representation, rejecting all of them before anything is registered.
+func normalizeListeners(name string, entry event.Entry) ([]*listener, error) {
+	normalized := make([]*listener, 0, len(entry.Listeners)+len(entry.Funcs)+len(entry.Handlers))
 	var errs []error
 
-	for _, l := range registration.Listeners {
+	for _, l := range entry.Listeners {
 		n, err := newListener(l)
 		if err != nil {
 			errs = append(errs, err)
@@ -122,7 +121,7 @@ func normalizeListeners(name string, registration event.Registration) ([]*listen
 		normalized = append(normalized, n)
 	}
 
-	for _, fn := range registration.Funcs {
+	for _, fn := range entry.Funcs {
 		n, err := newFuncListener(fn)
 		if err != nil {
 			errs = append(errs, err)
@@ -132,7 +131,7 @@ func normalizeListeners(name string, registration event.Registration) ([]*listen
 		normalized = append(normalized, n)
 	}
 
-	for _, h := range registration.Handlers {
+	for _, h := range entry.Handlers {
 		n, err := newHandlerListener(name, h)
 		if err != nil {
 			errs = append(errs, err)
@@ -149,17 +148,17 @@ func normalizeListeners(name string, registration event.Registration) ([]*listen
 	return normalized, nil
 }
 
-// targetName resolves the event name a target selects.
-func targetName(target event.Target) (string, error) {
-	if target.Name() == "" && target.Event() == nil {
-		return "", errors.EventTargetEmpty
+// entryName resolves the event name of an entry: the explicit Name, or the name
+// of Event when Name is empty.
+func entryName(entry event.Entry) (string, error) {
+	if entry.Name != "" {
+		return entry.Name, nil
+	}
+	if entry.Event == nil {
+		return "", errors.EventNameEmpty
 	}
 
-	if name := target.Name(); name != "" {
-		return name, nil
-	}
-
-	return getEventName(target.Event())
+	return getEventName(entry.Event)
 }
 
 func (app *Application) addListener(name string, l *listener) error {

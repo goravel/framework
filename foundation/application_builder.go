@@ -31,7 +31,7 @@ type ApplicationBuilder struct {
 	config                     func()
 	configuredServiceProviders func() []foundation.ServiceProvider
 	commandsFilter             func() []string
-	eventListeners             func() []event.Registration
+	eventListeners             func() []event.Entry
 	eventToListeners           func() map[event.Event][]event.Listener
 	filters                    func() []validation.Filter
 	grpcClientCredentials      func() map[string]credentials.TransportCredentials
@@ -117,12 +117,12 @@ func (r *ApplicationBuilder) WithConfig(fn func()) foundation.ApplicationBuilder
 }
 
 // WithEventListeners registers listeners with the event module's Listen flow,
-// one registration per event.On, event.OnFunc or event.Handle call, with the
-// event selected by event.Name or event.Of. The callback runs once at Build()
-// time, after every service provider has booted, so it may use facades. Module
-// ProvidesEventListeners contributions register first, then the callback's
-// registrations in slice order, after the deprecated WithEvents.
-func (r *ApplicationBuilder) WithEventListeners(fn func() []event.Registration) foundation.ApplicationBuilder {
+// one entry per event.On, event.OnFunc, event.OnName or event.Handle call. The
+// callback runs once at Build() time, after every service provider has booted,
+// so it may use facades. Module ProvidesEventListeners contributions register
+// first, then the callback's entries in slice order, after the deprecated
+// WithEvents.
+func (r *ApplicationBuilder) WithEventListeners(fn func() []event.Entry) foundation.ApplicationBuilder {
 	r.eventListeners = fn
 
 	return r

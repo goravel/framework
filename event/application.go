@@ -32,8 +32,9 @@ func NewApplication(queue contractsqueue.Queue) *Application {
 	return app
 }
 
-// Fake starts faking the events selected by the targets, see event.Instance.
-func (app *Application) Fake(targets ...event.Target) event.Fake {
+// Fake starts faking the given targets, every event when there is none, see
+// event.Instance.
+func (app *Application) Fake(targets ...any) event.Fake {
 	app.fake.enable(targets)
 
 	return app.fake

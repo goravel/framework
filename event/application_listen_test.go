@@ -67,7 +67,7 @@ func TestApplication_Listen(t *testing.T) {
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
 				mockQueue.EXPECT().Register(mock.Anything).Once()
 
-				return app.Listen(event.On(event.Name("user.created"), &recordingListener{signature: "recording"}))
+				return app.Listen(event.OnName("user.created", &recordingListener{signature: "recording"}))
 			},
 			assert: func(t *testing.T, app *Application) {
 				assert.Len(t, app.listeners["user.created"], 1)
@@ -79,11 +79,11 @@ func TestApplication_Listen(t *testing.T) {
 				mockQueue.EXPECT().Register(mock.Anything).Once()
 				listener := &recordingListener{signature: "recording"}
 
-				if err := app.Listen(event.On(event.Name("user.created"), listener)); err != nil {
+				if err := app.Listen(event.OnName("user.created", listener)); err != nil {
 					return err
 				}
 
-				return app.Listen(event.On(event.Name("user.updated"), listener))
+				return app.Listen(event.OnName("user.updated", listener))
 			},
 			assert: func(t *testing.T, app *Application) {
 				assert.Len(t, app.listeners["user.created"], 1)
@@ -97,20 +97,22 @@ func TestApplication_Listen(t *testing.T) {
 
 				// The queue resolves a job by its signature alone, so a second
 				// listener claiming it would run the first listener's code.
-				if err := app.Listen(event.On(event.Name("user.created"), &recordingListener{signature: "recording"})); err != nil {
+				if err := app.Listen(event.OnName("user.created", &recordingListener{signature: "recording"})); err != nil {
 					return err
 				}
 
-				return app.Listen(event.On(event.Name("user.updated"), &recordingListener{signature: "recording"}))
+				return app.Listen(event.OnName("user.updated", &recordingListener{signature: "recording"}))
 			},
 			expectedErr: errors.EventQueueDuplicateSignature.Args("recording"),
 		},
 		{
 			name: "MultipleListeners",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
-				return app.Listen(event.OnFunc(event.Name("user.created"),
-					func(evt any, args ...any) error { return nil },
-					func(evt any, args ...any) error { return nil },
+				mockQueue.EXPECT().Register(mock.Anything).Times(2)
+
+				return app.Listen(event.OnName("user.created",
+					&recordingListener{signature: "a"},
+					&recordingListener{signature: "b"},
 				))
 			},
 			assert: func(t *testing.T, app *Application) {
@@ -120,7 +122,7 @@ func TestApplication_Listen(t *testing.T) {
 		{
 			name: "ValueEvent",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
-				return app.Listen(event.OnFunc(event.Of(&userCreated{}), func(evt any, args ...any) error { return nil }))
+				return app.Listen(event.OnFunc(&userCreated{}, func(evt any, args ...any) error { return nil }))
 			},
 			assert: func(t *testing.T, app *Application) {
 				assert.Len(t, app.listeners["github.com/goravel/framework/event.userCreated"], 1)
@@ -129,11 +131,13 @@ func TestApplication_Listen(t *testing.T) {
 		{
 			name: "ValueEventWithWildcard",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
-				if err := app.Listen(event.OnFunc(event.Of(&userCreated{}), func(evt any, args ...any) error { return nil })); err != nil {
+				mockQueue.EXPECT().Register(mock.Anything).Once()
+
+				if err := app.Listen(event.OnFunc(&userCreated{}, func(evt any, args ...any) error { return nil })); err != nil {
 					return err
 				}
 
-				return app.Listen(event.OnFunc(event.Name("github.com/goravel/framework/event.*"), func(evt any, args ...any) error { return nil }))
+				return app.Listen(event.OnName("github.com/goravel/framework/event.*", &recordingListener{signature: "wildcard"}))
 			},
 			assert: func(t *testing.T, app *Application) {
 				assert.Len(t, app.listeners["github.com/goravel/framework/event.userCreated"], 1)
@@ -160,17 +164,34 @@ func TestApplication_Listen(t *testing.T) {
 		{
 			name: "HandlerOnAnotherEvent",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
-				registration := event.Handle(func(evt *userCreated) error { return nil })
-				registration.Target = event.Name("user.created")
+				entry := event.Handle(func(evt *userCreated) error { return nil })
+				entry.Name = "user.created"
 
-				return app.Listen(registration)
+				return app.Listen(entry)
 			},
 			expectedErr: errors.EventListenerEventMismatch.Args("github.com/goravel/framework/event.userCreated", "user.created"),
 		},
 		{
+			name: "NameWins",
+			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
+				mockQueue.EXPECT().Register(mock.Anything).Once()
+
+				return app.Listen(event.Entry{
+					Name:      "user.created",
+					Event:     &userCreated{},
+					Listeners: []event.Listener{&recordingListener{signature: "recording"}},
+				})
+			},
+			assert: func(t *testing.T, app *Application) {
+				assert.Len(t, app.listeners["user.created"], 1)
+			},
+		},
+		{
 			name: "Wildcard",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
-				return app.Listen(event.OnFunc(event.Name("user.*"), func(evt any, args ...any) error { return nil }))
+				mockQueue.EXPECT().Register(mock.Anything).Once()
+
+				return app.Listen(event.OnName("user.*", &recordingListener{signature: "wildcard"}))
 			},
 			assert: func(t *testing.T, app *Application) {
 				assert.Len(t, app.wildcards, 1)
@@ -181,23 +202,16 @@ func TestApplication_Listen(t *testing.T) {
 			},
 		},
 		{
-			name: "ZeroTarget",
-			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
-				return app.Listen(event.Registration{Target: event.Target{}})
-			},
-			expectedErr: errors.EventTargetEmpty,
-		},
-		{
 			name: "EmptyName",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
-				return app.Listen(event.On(event.Name(""), &recordingListener{signature: "recording"}))
+				return app.Listen(event.OnName("", &recordingListener{signature: "recording"}))
 			},
-			expectedErr: errors.EventTargetEmpty,
+			expectedErr: errors.EventNameEmpty,
 		},
 		{
 			name: "NoListeners",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
-				return app.Listen(event.On(event.Name("user.created")))
+				return app.Listen(event.OnName("user.created"))
 			},
 			expectedErr: errors.EventRegistrationNoListeners,
 		},
@@ -206,7 +220,7 @@ func TestApplication_Listen(t *testing.T) {
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
 				var listener event.Listener
 
-				return app.Listen(event.On(event.Name("user.created"), listener))
+				return app.Listen(event.OnName("user.created", listener))
 			},
 			expectedErr: errors.EventInvalidListener.Args("<nil>"),
 		},
@@ -217,7 +231,7 @@ func TestApplication_Listen(t *testing.T) {
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
 				mockQueue.EXPECT().Register(mock.Anything).Once()
 
-				return app.Listen(event.On(event.Name("user.created"), &TestListener{}))
+				return app.Listen(event.OnName("user.created", &TestListener{}))
 			},
 			assert: func(t *testing.T, app *Application) {
 				assert.Len(t, app.listeners["user.created"], 1)
@@ -228,14 +242,14 @@ func TestApplication_Listen(t *testing.T) {
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
 				var listener *recordingListener
 
-				return app.Listen(event.On(event.Name("user.created"), listener))
+				return app.Listen(event.OnName("user.created", listener))
 			},
 			expectedErr: errors.EventListenerNotPointer.Args("github.com/goravel/framework/event.recordingListener"),
 		},
 		{
 			name: "EmptyListenerSignature",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
-				return app.Listen(event.On(event.Name("user.created"), &recordingListener{}))
+				return app.Listen(event.OnName("user.created", &recordingListener{}))
 			},
 			expectedErr: errors.EventListenerEmptySignature.Args("github.com/goravel/framework/event.recordingListener"),
 		},
@@ -263,15 +277,15 @@ func TestApplication_ListenCollectsEveryError(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
 	var listener event.Listener
-	registration := event.Registration{
-		Target:    event.Name("user.created"),
+	entry := event.Entry{
+		Name:      "user.created",
 		Listeners: []event.Listener{listener},
 		Handlers:  event.Handle(func(evt *userUpdated) error { return nil }).Handlers,
 	}
 
-	err := app.Listen(registration)
+	err := app.Listen(entry)
 
-	// The whole registration is rejected before anything is registered.
+	// The whole entry is rejected before anything is registered.
 	expected := stderrors.Join(
 		errors.EventInvalidListener.Args("<nil>"),
 		errors.EventListenerEventMismatch.Args("github.com/goravel/framework/event.userUpdated", "user.created"),
@@ -385,7 +399,7 @@ func TestApplication_ListenRejectsAValueListener(t *testing.T) {
 
 	// Two values of the same type share an identity, which would let one be
 	// queued and the other executed under the same signature.
-	err := app.Listen(event.On(event.Name("user.created"), valueListener{}))
+	err := app.Listen(event.OnName("user.created", valueListener{}))
 
 	assert.EqualError(t, err, errors.EventListenerNotPointer.Args("github.com/goravel/framework/event.valueListener").Error())
 	assert.Empty(t, app.listeners)
