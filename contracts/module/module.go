@@ -81,10 +81,10 @@ type ProvidesEvents interface {
 }
 
 // ProvidesEventListeners contributes listeners built with event.On, event.OnFunc
-// or event.Handle, with the event selected by event.Name or event.Of, merged
-// with the WithEventListeners registrations in module registration order.
+// or event.Handle, with names and wildcards built with event.OnName, merged with
+// the WithEventListeners entries in module registration order.
 type ProvidesEventListeners interface {
-	EventListeners() []event.Registration
+	EventListeners() []event.Entry
 }
 
 // ProvidesSchedule contributes scheduled events.

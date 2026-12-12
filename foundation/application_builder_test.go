@@ -103,19 +103,19 @@ func (s *ApplicationBuilderTestSuite) TestWithCommands() {
 }
 
 func (s *ApplicationBuilderTestSuite) TestWithEventListeners() {
-	registrations := []contractsevent.Registration{
-		contractsevent.On(contractsevent.Name("order.shipped"), &orderShippedListener{}),
+	entries := []contractsevent.Entry{
+		contractsevent.OnName("order.shipped", &orderShippedListener{}),
 	}
 
-	builder := s.builder.WithEventListeners(func() []contractsevent.Registration {
-		return registrations
+	builder := s.builder.WithEventListeners(func() []contractsevent.Entry {
+		return entries
 	})
 
 	s.NotNil(builder)
 	s.Require().NotNil(s.builder.eventListeners)
 	got := s.builder.eventListeners()
 	s.Len(got, 1)
-	s.Equal("order.shipped", got[0].Target.Name())
+	s.Equal("order.shipped", got[0].Name)
 }
 
 type orderShippedListener struct{}

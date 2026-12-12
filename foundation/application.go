@@ -565,8 +565,8 @@ func (r *Application) configureModuleConfig() {
 
 // configureEventListeners registers the listeners of the deprecated WithEvents
 // map, then the module ProvidesEvents and ProvidesEventListeners contributions,
-// then the WithEventListeners registrations. It runs after every service
-// provider has booted, so the event and queue facades are available.
+// then the WithEventListeners entries. It runs after every service provider has
+// booted, so the event and queue facades are available.
 func (r *Application) configureEventListeners() {
 	// A copy: WithEvents may return the same map on every build.
 	eventToListeners := make(map[event.Event][]event.Listener)
@@ -580,16 +580,16 @@ func (r *Application) configureEventListeners() {
 		}
 	}
 
-	// Module registrations first, then the callback's, each in slice order.
-	var registrations []event.Registration
+	// Module entries first, then the callback's, each in slice order.
+	var entries []event.Entry
 	for _, module := range frameworkmodule.Providing[contractsmodule.ProvidesEventListeners](r.modules) {
-		registrations = append(registrations, module.EventListeners()...)
+		entries = append(entries, module.EventListeners()...)
 	}
 	if r.builder.eventListeners != nil {
-		registrations = append(registrations, r.builder.eventListeners()...)
+		entries = append(entries, r.builder.eventListeners()...)
 	}
 
-	if len(eventToListeners) == 0 && len(registrations) == 0 {
+	if len(eventToListeners) == 0 && len(entries) == 0 {
 		return
 	}
 
@@ -606,10 +606,10 @@ func (r *Application) configureEventListeners() {
 		eventFacade.Register(eventToListeners)
 	}
 
-	for _, registration := range registrations {
+	for _, entry := range entries {
 		// Listen normalizes every accepted form, so WithEventListeners accepts
 		// exactly what facades.Event().Listen accepts.
-		if err := eventFacade.Listen(registration); err != nil {
+		if err := eventFacade.Listen(entry); err != nil {
 			color.Errorln(errors.EventListenersFailed.Args(err))
 		}
 	}

@@ -143,7 +143,7 @@ var (
 	EventQueueDuplicateSignature = New("signature %s is already registered by another listener")
 	EventQueueMissingEvent       = New("queued listener %s received no event")
 	EventRegistrationNoListeners = New("event registration has no listeners")
-	EventTargetEmpty             = New("event target names no event")
+	EventNameEmpty               = New("event name is empty")
 
 	FilesystemDefaultDiskNotSet   = New("please set default disk")
 	FilesystemDeleteDirectory     = New("can't delete directory, please use DeleteDirectory")

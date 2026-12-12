@@ -334,7 +334,7 @@ func (_c *ApplicationBuilder_WithConfig_Call) RunAndReturn(run func(func()) foun
 }
 
 // WithEventListeners provides a mock function with given fields: _a0
-func (_m *ApplicationBuilder) WithEventListeners(_a0 func() []event.Registration) foundation.ApplicationBuilder {
+func (_m *ApplicationBuilder) WithEventListeners(_a0 func() []event.Entry) foundation.ApplicationBuilder {
 	ret := _m.Called(_a0)
 
 	if len(ret) == 0 {
@@ -342,7 +342,7 @@ func (_m *ApplicationBuilder) WithEventListeners(_a0 func() []event.Registration
 	}
 
 	var r0 foundation.ApplicationBuilder
-	if rf, ok := ret.Get(0).(func(func() []event.Registration) foundation.ApplicationBuilder); ok {
+	if rf, ok := ret.Get(0).(func(func() []event.Entry) foundation.ApplicationBuilder); ok {
 		r0 = rf(_a0)
 	} else {
 		if ret.Get(0) != nil {
@@ -359,14 +359,14 @@ type ApplicationBuilder_WithEventListeners_Call struct {
 }
 
 // WithEventListeners is a helper method to define mock.On call
-//   - _a0 func() []event.Registration
+//   - _a0 func() []event.Entry
 func (_e *ApplicationBuilder_Expecter) WithEventListeners(_a0 interface{}) *ApplicationBuilder_WithEventListeners_Call {
 	return &ApplicationBuilder_WithEventListeners_Call{Call: _e.mock.On("WithEventListeners", _a0)}
 }
 
-func (_c *ApplicationBuilder_WithEventListeners_Call) Run(run func(_a0 func() []event.Registration)) *ApplicationBuilder_WithEventListeners_Call {
+func (_c *ApplicationBuilder_WithEventListeners_Call) Run(run func(_a0 func() []event.Entry)) *ApplicationBuilder_WithEventListeners_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(func() []event.Registration))
+		run(args[0].(func() []event.Entry))
 	})
 	return _c
 }
@@ -376,7 +376,7 @@ func (_c *ApplicationBuilder_WithEventListeners_Call) Return(_a0 foundation.Appl
 	return _c
 }
 
-func (_c *ApplicationBuilder_WithEventListeners_Call) RunAndReturn(run func(func() []event.Registration) foundation.ApplicationBuilder) *ApplicationBuilder_WithEventListeners_Call {
+func (_c *ApplicationBuilder_WithEventListeners_Call) RunAndReturn(run func(func() []event.Entry) foundation.ApplicationBuilder) *ApplicationBuilder_WithEventListeners_Call {
 	_c.Call.Return(run)
 	return _c
 }

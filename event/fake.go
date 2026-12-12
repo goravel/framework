@@ -27,15 +27,15 @@ func newFake(app *Application) *Fake {
 	return &Fake{app: app}
 }
 
-func (r *Fake) AssertDispatched(target event.Target, assertion ...func(dispatched event.Dispatched) bool) bool {
+func (r *Fake) AssertDispatched(target any, assertion ...func(dispatched event.Dispatched) bool) bool {
 	return len(r.Dispatched(target, assertion...)) > 0
 }
 
-func (r *Fake) AssertDispatchedTimes(target event.Target, times int) bool {
+func (r *Fake) AssertDispatchedTimes(target any, times int) bool {
 	return len(r.Dispatched(target)) == times
 }
 
-func (r *Fake) AssertListening(target event.Target, listener event.Listener) bool {
+func (r *Fake) AssertListening(target any, listener event.Listener) bool {
 	if isNil(listener) {
 		return false
 	}
@@ -43,9 +43,9 @@ func (r *Fake) AssertListening(target event.Target, listener event.Listener) boo
 	return r.AssertListeningSignature(target, listener.Signature())
 }
 
-func (r *Fake) AssertListeningSignature(target event.Target, signature string) bool {
-	name, err := targetName(target)
-	if err != nil || signature == "" {
+func (r *Fake) AssertListeningSignature(target any, signature string) bool {
+	name, ok := listenName(target)
+	if !ok || signature == "" {
 		return false
 	}
 
@@ -54,7 +54,7 @@ func (r *Fake) AssertListeningSignature(target event.Target, signature string) b
 	})
 }
 
-func (r *Fake) AssertNotDispatched(target event.Target, assertion ...func(dispatched event.Dispatched) bool) bool {
+func (r *Fake) AssertNotDispatched(target any, assertion ...func(dispatched event.Dispatched) bool) bool {
 	return !r.AssertDispatched(target, assertion...)
 }
 
@@ -65,9 +65,11 @@ func (r *Fake) AssertNothingDispatched() bool {
 	return len(r.dispatched) == 0
 }
 
-func (r *Fake) Dispatched(target event.Target, filter ...func(dispatched event.Dispatched) bool) []event.Dispatched {
-	pattern, err := targetName(target)
-	if err != nil {
+// Dispatched returns the records matching target. An event value is matched by
+// its name; a string is matched as a name or a wildcard pattern.
+func (r *Fake) Dispatched(target any, filter ...func(dispatched event.Dispatched) bool) []event.Dispatched {
+	pattern, ok := recordPattern(target)
+	if !ok {
 		return nil
 	}
 
@@ -99,16 +101,16 @@ func (r *Fake) Reset() {
 }
 
 // enable starts faking the given targets, every event when there is none. A
-// target that has no name can never be dispatched, so it fakes nothing.
-func (r *Fake) enable(targets []event.Target) {
+// target that names no event contributes no pattern, so Fake(nil) fakes nothing.
+func (r *Fake) enable(targets []any) {
 	patterns := make([]string, 0, len(targets))
 	for _, target := range targets {
-		name, err := targetName(target)
-		if err != nil {
+		pattern, ok := recordPattern(target)
+		if !ok {
 			continue
 		}
 
-		patterns = append(patterns, name)
+		patterns = append(patterns, pattern)
 	}
 
 	r.mu.Lock()
@@ -122,7 +124,7 @@ func (r *Fake) enable(targets []event.Target) {
 // record keeps the dispatch when the event is faked, and reports whether it
 // did, in which case the listeners must not be called. It takes no lock while
 // nothing is faked, so dispatching outside of tests stays lock free.
-func (r *Fake) record(target event.Target, name string, args []event.Arg) bool {
+func (r *Fake) record(evt event.Event, name string, args []event.Arg) bool {
 	if r == nil || !r.enabled.Load() {
 		return false
 	}
@@ -135,9 +137,9 @@ func (r *Fake) record(target event.Target, name string, args []event.Arg) bool {
 	}
 
 	r.dispatched = append(r.dispatched, &dispatched{
-		target: target,
-		name:   name,
-		args:   slices.Clone(args),
+		event: evt,
+		name:  name,
+		args:  slices.Clone(args),
 	})
 
 	return true
@@ -154,6 +156,31 @@ func (r *Fake) fakes(name string) bool {
 	return slices.ContainsFunc(r.patterns, func(pattern string) bool {
 		return matchWildcard(pattern, name)
 	})
+}
+
+// recordPattern turns a target into the name or wildcard pattern to match,
+// reporting false for a value that names no event.
+func recordPattern(target any) (string, bool) {
+	switch value := target.(type) {
+	case string:
+		return value, value != ""
+	case event.Event:
+		name, err := getEventName(value)
+		if err != nil {
+			return "", false
+		}
+
+		return name, true
+	default:
+		return "", false
+	}
+}
+
+// listenName resolves the event name a listening assertion looks up. A string is
+// taken as the name itself, not as a pattern, so "user.*" looks up that exact
+// registration instead of every matching name.
+func listenName(target any) (string, bool) {
+	return recordPattern(target)
 }
 
 func matchesAll(dispatched event.Dispatched, filters []func(dispatched event.Dispatched) bool) bool {
@@ -187,9 +214,9 @@ var _ event.Dispatched = (*dispatched)(nil)
 // dispatched is a record of the fake. It is never changed once kept, and Args
 // hands out a copy, so a test can not change it.
 type dispatched struct {
-	target event.Target
-	name   string
-	args   []event.Arg
+	event event.Event
+	name  string
+	args  []event.Arg
 }
 
 func (r *dispatched) Arg(index int) any {
@@ -204,8 +231,8 @@ func (r *dispatched) Args() []event.Arg {
 	return slices.Clone(r.args)
 }
 
-func (r *dispatched) Target() event.Target {
-	return r.target
+func (r *dispatched) Event() event.Event {
+	return r.event
 }
 
 func (r *dispatched) HasArg(value any) bool {

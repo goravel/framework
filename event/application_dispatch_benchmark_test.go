@@ -15,9 +15,17 @@ func benchmarkApplication(b *testing.B, patterns int) *Application {
 	app := NewApplication(mocksqueue.NewQueue(b))
 
 	noop := func(evt any, args ...any) error { return nil }
-	if err := app.Listen(event.OnFunc(event.Name("user.created"), noop)); err != nil {
-		b.Fatal(err)
+	listen := func(pattern string) {
+		l, err := newFuncListener(noop)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if err := app.addListener(pattern, l); err != nil {
+			b.Fatal(err)
+		}
 	}
+
+	listen("user.created")
 
 	for i := range patterns {
 		pattern := "user.*"
@@ -25,9 +33,7 @@ func benchmarkApplication(b *testing.B, patterns int) *Application {
 			pattern = "segment" + strconv.Itoa(i) + ".*"
 		}
 
-		if err := app.Listen(event.OnFunc(event.Name(pattern), noop)); err != nil {
-			b.Fatal(err)
-		}
+		listen(pattern)
 	}
 
 	return app
@@ -56,7 +62,7 @@ func BenchmarkDispatch(b *testing.B) {
 			b.ReportAllocs()
 
 			for b.Loop() {
-				app.Dispatch(event.Name("user.created"), args...)
+				app.DispatchName("user.created", args)
 			}
 		})
 
@@ -66,7 +72,7 @@ func BenchmarkDispatch(b *testing.B) {
 
 			i := 0
 			for b.Loop() {
-				app.Dispatch(event.Name(names[i%len(names)]), args...)
+				app.DispatchName(names[i%len(names)], args)
 				i++
 			}
 		})

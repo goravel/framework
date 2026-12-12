@@ -15,29 +15,29 @@ import (
 func TestFake_RecordsInsteadOfCallingListeners(t *testing.T) {
 	app := newFakeTestApp(t)
 	listener := &recordingListener{signature: "listener"}
-	assert.NoError(t, app.Listen(event.On(event.Of(&userCreated{}), listener)))
+	assert.NoError(t, app.Listen(event.On(&userCreated{}, listener)))
 
 	fake := app.Fake()
 	evt := &userCreated{}
-	result := app.Dispatch(event.Of(evt), event.Arg{Type: "string", Value: "goravel"})
+	result := app.Dispatch(evt, []event.Arg{{Type: "string", Value: "goravel"}})
 
 	assert.False(t, result.Failed())
 	assert.Empty(t, listener.args)
-	assert.True(t, fake.AssertDispatched(event.Of(&userCreated{})))
-	assert.True(t, fake.AssertDispatched(event.Of((*userCreated)(nil)), func(dispatched event.Dispatched) bool {
-		return dispatched.Target().Event() == evt && dispatched.HasArg("goravel")
+	assert.True(t, fake.AssertDispatched(&userCreated{}))
+	assert.True(t, fake.AssertDispatched((*userCreated)(nil), func(dispatched event.Dispatched) bool {
+		return dispatched.Event() == evt && dispatched.HasArg("goravel")
 	}))
-	assert.False(t, fake.AssertDispatched(event.Of(&userCreated{}), func(dispatched event.Dispatched) bool {
+	assert.False(t, fake.AssertDispatched(&userCreated{}, func(dispatched event.Dispatched) bool {
 		return dispatched.HasArg("other")
 	}))
-	assert.True(t, fake.AssertNotDispatched(event.Of(&userUpdated{})))
-	assert.False(t, fake.AssertNotDispatched(event.Of(&userCreated{})))
-	assert.True(t, fake.AssertDispatchedTimes(event.Of(&userCreated{}), 1))
-	assert.False(t, fake.AssertDispatchedTimes(event.Of(&userCreated{}), 0))
-	assert.False(t, fake.AssertDispatchedTimes(event.Of(&userCreated{}), 2))
+	assert.True(t, fake.AssertNotDispatched(&userUpdated{}))
+	assert.False(t, fake.AssertNotDispatched(&userCreated{}))
+	assert.True(t, fake.AssertDispatchedTimes(&userCreated{}, 1))
+	assert.False(t, fake.AssertDispatchedTimes(&userCreated{}, 0))
+	assert.False(t, fake.AssertDispatchedTimes(&userCreated{}, 2))
 	assert.False(t, fake.AssertNothingDispatched())
 
-	dispatched := fake.Dispatched(event.Of(&userCreated{}))
+	dispatched := fake.Dispatched(&userCreated{})
 	assert.Len(t, dispatched, 1)
 	assert.Equal(t, typeName(reflect.TypeOf(evt)), dispatched[0].Name())
 	assert.Equal(t, []event.Arg{{Type: "string", Value: "goravel"}}, dispatched[0].Args())
@@ -47,52 +47,52 @@ func TestFake_RecordsInsteadOfCallingListeners(t *testing.T) {
 
 func TestFake_DoesNotRunEventHandle(t *testing.T) {
 	app := newFakeTestApp(t)
-	assert.NoError(t, app.Listen(event.On(event.Of(&panickingEvent{}), &recordingListener{signature: "listener"})))
+	assert.NoError(t, app.Listen(event.On(&panickingEvent{}, &recordingListener{signature: "listener"})))
 
 	fake := app.Fake()
 
-	assert.False(t, app.Dispatch(event.Of(&panickingEvent{})).Failed())
-	assert.True(t, fake.AssertDispatched(event.Of(&panickingEvent{})))
+	assert.False(t, app.Dispatch(&panickingEvent{}, nil).Failed())
+	assert.True(t, fake.AssertDispatched(&panickingEvent{}))
 }
 
 func TestFake_RecordsEventsWithoutListeners(t *testing.T) {
 	app := newFakeTestApp(t)
 	fake := app.Fake()
 
-	app.Dispatch(event.Name("app.started"))
+	app.DispatchName("app.started")
 
-	assert.True(t, fake.AssertDispatched(event.Name("app.started")))
+	assert.True(t, fake.AssertDispatched("app.started"))
 }
 
-func TestFake_OnlyTheGivenEvents(t *testing.T) {
+func TestFake_OnlyTheGivenTargets(t *testing.T) {
 	app := newFakeTestApp(t)
 	created := &recordingListener{signature: "created"}
 	updated := &recordingListener{signature: "updated"}
-	assert.NoError(t, app.Listen(event.On(event.Of(&userCreated{}), created)))
-	assert.NoError(t, app.Listen(event.On(event.Of(&userUpdated{}), updated)))
-	assert.NoError(t, app.Listen(event.On(event.Name("order.shipped"), &recordingListener{signature: "shipped"})))
+	assert.NoError(t, app.Listen(event.On(&userCreated{}, created)))
+	assert.NoError(t, app.Listen(event.On(&userUpdated{}, updated)))
+	assert.NoError(t, app.Listen(event.OnName("order.shipped", &recordingListener{signature: "shipped"})))
 
-	fake := app.Fake(event.Of(&userCreated{}), event.Name("order.*"))
+	fake := app.Fake(&userCreated{}, "order.*")
 
-	app.Dispatch(event.Of(&userCreated{}))
-	app.Dispatch(event.Of(&userUpdated{}))
-	app.Dispatch(event.Name("order.shipped"))
+	app.Dispatch(&userCreated{}, nil)
+	app.Dispatch(&userUpdated{}, nil)
+	app.DispatchName("order.shipped")
 
 	assert.Empty(t, created.args)
 	assert.Len(t, updated.args, 1)
-	assert.True(t, fake.AssertDispatched(event.Of(&userCreated{})))
-	assert.True(t, fake.AssertDispatched(event.Name("order.shipped")))
+	assert.True(t, fake.AssertDispatched(&userCreated{}))
+	assert.True(t, fake.AssertDispatched("order.shipped"))
 	// Events that are not faked reach their listeners and are not recorded.
-	assert.True(t, fake.AssertNotDispatched(event.Of(&userUpdated{})))
+	assert.True(t, fake.AssertNotDispatched(&userUpdated{}))
 }
 
-func TestFake_InvalidEventFakesNothing(t *testing.T) {
+func TestFake_InvalidTargetFakesNothing(t *testing.T) {
 	app := newFakeTestApp(t)
 	listener := &recordingListener{signature: "listener"}
-	assert.NoError(t, app.Listen(event.On(event.Of(&userCreated{}), listener)))
+	assert.NoError(t, app.Listen(event.On(&userCreated{}, listener)))
 
-	fake := app.Fake(event.Of(nil))
-	app.Dispatch(event.Of(&userCreated{}))
+	fake := app.Fake(nil)
+	app.Dispatch(&userCreated{}, nil)
 
 	assert.Len(t, listener.args, 1)
 	assert.True(t, fake.AssertNothingDispatched())
@@ -102,44 +102,47 @@ func TestFake_WildcardLookup(t *testing.T) {
 	app := newFakeTestApp(t)
 	fake := app.Fake()
 
-	app.Dispatch(event.Name("user.created"))
-	app.Dispatch(event.Name("user.deleted"))
-	app.Dispatch(event.Name("order.shipped"))
+	app.DispatchName("user.created")
+	app.DispatchName("user.deleted")
+	app.DispatchName("order.shipped")
 
-	assert.Len(t, fake.Dispatched(event.Name("user.*")), 2)
-	assert.True(t, fake.AssertDispatchedTimes(event.Name("*"), 3))
-	assert.Empty(t, fake.Dispatched(event.Of(nil)))
-	assert.False(t, fake.AssertDispatched(event.Of(nil)))
+	assert.Len(t, fake.Dispatched("user.*"), 2)
+	assert.Len(t, fake.Dispatched("user.created"), 1)
+	assert.Empty(t, fake.Dispatched("user.created", func(event.Dispatched) bool { return false }))
+	assert.True(t, fake.AssertDispatchedTimes("user.*", 2))
+	assert.True(t, fake.AssertDispatchedTimes("*", 3))
+	assert.Empty(t, fake.Dispatched(nil))
+	assert.False(t, fake.AssertDispatched(nil))
 }
 
 func TestFake_CallingFakeAgainKeepsTheRecords(t *testing.T) {
 	app := newFakeTestApp(t)
 	listener := &recordingListener{signature: "listener"}
-	assert.NoError(t, app.Listen(event.On(event.Of(&userCreated{}), listener)))
+	assert.NoError(t, app.Listen(event.On(&userCreated{}, listener)))
 
 	fake := app.Fake()
-	app.Dispatch(event.Of(&userCreated{}))
+	app.Dispatch(&userCreated{}, nil)
 
 	// The faked events are replaced, so userCreated reaches its listener again.
-	assert.Same(t, fake, app.Fake(event.Of(&userUpdated{})))
-	app.Dispatch(event.Of(&userCreated{}))
+	assert.Same(t, fake, app.Fake(&userUpdated{}))
+	app.Dispatch(&userCreated{}, nil)
 
 	assert.Len(t, listener.args, 1)
-	assert.True(t, fake.AssertDispatchedTimes(event.Of(&userCreated{}), 1))
+	assert.True(t, fake.AssertDispatchedTimes(&userCreated{}, 1))
 }
 
 func TestFake_Reset(t *testing.T) {
 	app := newFakeTestApp(t)
 	listener := &recordingListener{signature: "listener"}
-	assert.NoError(t, app.Listen(event.On(event.Of(&userCreated{}), listener)))
+	assert.NoError(t, app.Listen(event.On(&userCreated{}, listener)))
 
 	fake := app.Fake()
-	app.Dispatch(event.Of(&userCreated{}))
+	app.Dispatch(&userCreated{}, nil)
 	fake.Reset()
 
 	assert.True(t, fake.AssertNothingDispatched())
 
-	app.Dispatch(event.Of(&userCreated{}))
+	app.Dispatch(&userCreated{}, nil)
 
 	assert.Len(t, listener.args, 1)
 	assert.True(t, fake.AssertNothingDispatched())
@@ -148,7 +151,7 @@ func TestFake_Reset(t *testing.T) {
 func TestFake_Job(t *testing.T) {
 	app := newFakeTestApp(t)
 	listener := &recordingListener{signature: "listener"}
-	assert.NoError(t, app.Listen(event.On(event.Of(&userCreated{}), listener)))
+	assert.NoError(t, app.Listen(event.On(&userCreated{}, listener)))
 
 	task := app.Job(&userCreated{}, []event.Arg{{Type: "string", Value: "goravel"}})
 
@@ -157,7 +160,7 @@ func TestFake_Job(t *testing.T) {
 	assert.NoError(t, task.Dispatch())
 
 	assert.Empty(t, listener.args)
-	assert.True(t, fake.AssertDispatched(event.Of(&userCreated{}), func(dispatched event.Dispatched) bool {
+	assert.True(t, fake.AssertDispatched(&userCreated{}, func(dispatched event.Dispatched) bool {
 		return dispatched.HasArg("goravel")
 	}))
 
@@ -181,20 +184,19 @@ func TestFake_NewTaskIsNotFaked(t *testing.T) {
 func TestFake_AssertListening(t *testing.T) {
 	app := newFakeTestApp(t)
 	listener := &recordingListener{signature: "created"}
-	assert.NoError(t, app.Listen(event.On(event.Of(&userCreated{}), listener)))
-	assert.NoError(t, app.Listen(event.On(event.Name("user.*"), &recordingListener{signature: "wildcard"})))
-	assert.NoError(t, app.Listen(event.OnFunc(event.Name("user.deleted"), func(evt any, args ...any) error { return nil })))
+	assert.NoError(t, app.Listen(event.On(&userCreated{}, listener)))
+	assert.NoError(t, app.Listen(event.OnName("user.*", &recordingListener{signature: "wildcard"})))
 
 	fake := app.Fake()
 
-	assert.True(t, fake.AssertListening(event.Of(&userCreated{}), listener))
-	assert.True(t, fake.AssertListeningSignature(event.Of((*userCreated)(nil)), "created"))
-	assert.True(t, fake.AssertListeningSignature(event.Name("user.deleted"), "wildcard"))
-	assert.False(t, fake.AssertListening(event.Of(&userUpdated{}), listener))
-	assert.False(t, fake.AssertListeningSignature(event.Name("user.deleted"), ""))
-	assert.False(t, fake.AssertListening(event.Of(nil), listener))
-	assert.False(t, fake.AssertListening(event.Of(&userCreated{}), (*recordingListener)(nil)))
-	assert.False(t, fake.AssertListening(event.Of(&userCreated{}), nil))
+	assert.True(t, fake.AssertListening(&userCreated{}, listener))
+	assert.True(t, fake.AssertListeningSignature((*userCreated)(nil), "created"))
+	assert.True(t, fake.AssertListeningSignature("user.deleted", "wildcard"))
+	assert.False(t, fake.AssertListening(&userUpdated{}, listener))
+	assert.False(t, fake.AssertListeningSignature("user.deleted", ""))
+	assert.False(t, fake.AssertListening(nil, listener))
+	assert.False(t, fake.AssertListening(&userCreated{}, (*recordingListener)(nil)))
+	assert.False(t, fake.AssertListening(&userCreated{}, nil))
 }
 
 func TestFake_RecordsAreCopies(t *testing.T) {
@@ -202,13 +204,13 @@ func TestFake_RecordsAreCopies(t *testing.T) {
 	fake := app.Fake()
 
 	args := []event.Arg{{Type: "string", Value: "goravel"}}
-	app.Dispatch(event.Name("app.started"), args...)
+	app.DispatchName("app.started", args)
 	args[0].Value = "changed"
 
-	dispatched := fake.Dispatched(event.Name("app.started"))
+	dispatched := fake.Dispatched("app.started")
 	dispatched[0].Args()[0].Value = "changed"
 
-	assert.True(t, fake.AssertDispatched(event.Name("app.started"), func(dispatched event.Dispatched) bool {
+	assert.True(t, fake.AssertDispatched("app.started", func(dispatched event.Dispatched) bool {
 		return dispatched.HasArg("goravel")
 	}))
 }
@@ -216,10 +218,10 @@ func TestFake_RecordsAreCopies(t *testing.T) {
 func TestFake_FiltersMayCallTheFake(t *testing.T) {
 	app := newFakeTestApp(t)
 	fake := app.Fake()
-	app.Dispatch(event.Name("app.started"))
+	app.DispatchName("app.started")
 
-	assert.True(t, fake.AssertDispatched(event.Name("app.started"), func(event.Dispatched) bool {
-		return fake.AssertDispatchedTimes(event.Name("app.started"), 1)
+	assert.True(t, fake.AssertDispatched("app.started", func(event.Dispatched) bool {
+		return fake.AssertDispatchedTimes("app.started", 1)
 	}))
 }
 
@@ -232,16 +234,16 @@ func TestFake_Concurrent(t *testing.T) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			app.Dispatch(event.Name("app.started"))
+			app.DispatchName("app.started")
 		}()
 		go func() {
 			defer wg.Done()
-			fake.Dispatched(event.Name("app.started"))
+			fake.Dispatched("app.started")
 		}()
 	}
 	wg.Wait()
 
-	assert.True(t, fake.AssertDispatchedTimes(event.Name("app.started"), 50))
+	assert.True(t, fake.AssertDispatchedTimes("app.started", 50))
 }
 
 func TestDispatched_HasArgComparesUncomparableValues(t *testing.T) {
