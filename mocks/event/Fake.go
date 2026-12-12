@@ -391,69 +391,6 @@ func (_c *Fake_Dispatched_Call) RunAndReturn(run func(interface{}, ...func(event
 	return _c
 }
 
-// DispatchedName provides a mock function with given fields: name, filter
-func (_m *Fake) DispatchedName(name string, filter ...func(event.Dispatched) bool) []event.Dispatched {
-	_va := make([]interface{}, len(filter))
-	for _i := range filter {
-		_va[_i] = filter[_i]
-	}
-	var _ca []interface{}
-	_ca = append(_ca, name)
-	_ca = append(_ca, _va...)
-	ret := _m.Called(_ca...)
-
-	if len(ret) == 0 {
-		panic("no return value specified for DispatchedName")
-	}
-
-	var r0 []event.Dispatched
-	if rf, ok := ret.Get(0).(func(string, ...func(event.Dispatched) bool) []event.Dispatched); ok {
-		r0 = rf(name, filter...)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]event.Dispatched)
-		}
-	}
-
-	return r0
-}
-
-// Fake_DispatchedName_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DispatchedName'
-type Fake_DispatchedName_Call struct {
-	*mock.Call
-}
-
-// DispatchedName is a helper method to define mock.On call
-//   - name string
-//   - filter ...func(event.Dispatched) bool
-func (_e *Fake_Expecter) DispatchedName(name interface{}, filter ...interface{}) *Fake_DispatchedName_Call {
-	return &Fake_DispatchedName_Call{Call: _e.mock.On("DispatchedName",
-		append([]interface{}{name}, filter...)...)}
-}
-
-func (_c *Fake_DispatchedName_Call) Run(run func(name string, filter ...func(event.Dispatched) bool)) *Fake_DispatchedName_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		variadicArgs := make([]func(event.Dispatched) bool, len(args)-1)
-		for i, a := range args[1:] {
-			if a != nil {
-				variadicArgs[i] = a.(func(event.Dispatched) bool)
-			}
-		}
-		run(args[0].(string), variadicArgs...)
-	})
-	return _c
-}
-
-func (_c *Fake_DispatchedName_Call) Return(_a0 []event.Dispatched) *Fake_DispatchedName_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *Fake_DispatchedName_Call) RunAndReturn(run func(string, ...func(event.Dispatched) bool) []event.Dispatched) *Fake_DispatchedName_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // Reset provides a mock function with no fields
 func (_m *Fake) Reset() {
 	_m.Called()

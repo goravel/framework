@@ -30,9 +30,6 @@ type Fake interface {
 	// Dispatched returns the dispatches of target, only those matching every
 	// given filter.
 	Dispatched(target any, filter ...func(dispatched Dispatched) bool) []Dispatched
-	// DispatchedName returns the dispatches recorded under the exact name, the
-	// reader for a DispatchName call.
-	DispatchedName(name string, filter ...func(dispatched Dispatched) bool) []Dispatched
 	// Reset stops faking: the listeners are called again and the records are
 	// cleared.
 	Reset()

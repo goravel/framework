@@ -90,23 +90,6 @@ func (r *Fake) Dispatched(target any, filter ...func(dispatched event.Dispatched
 	})
 }
 
-// DispatchedName returns the records recorded under the exact name.
-func (r *Fake) DispatchedName(name string, filter ...func(dispatched event.Dispatched) bool) []event.Dispatched {
-	var records []event.Dispatched
-	r.mu.RLock()
-	for _, record := range r.dispatched {
-		if record.name == name {
-			records = append(records, record)
-		}
-	}
-	r.mu.RUnlock()
-
-	// Filters run without the lock, so they may call the fake again.
-	return slices.DeleteFunc(records, func(record event.Dispatched) bool {
-		return !matchesAll(record, filter)
-	})
-}
-
 func (r *Fake) Reset() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
