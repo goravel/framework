@@ -18,7 +18,7 @@ func NewTask(queue contractsqueue.Queue, args []event.Arg, evt event.Event, list
 	types := newEventTypeRegistry()
 	normalized := make([]*listener, 0, len(listeners))
 	for _, l := range listeners {
-		normalized = append(normalized, newLegacyListener(l, newQueueJob(l, evt, types)))
+		normalized = append(normalized, newLegacyListener(l, evt, newQueueJob(l, evt, types)))
 	}
 
 	return newTask(queue, args, evt, normalized)

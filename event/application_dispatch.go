@@ -120,9 +120,9 @@ func callListener(queue contractsqueue.Queue, l *listener, eventName string, evt
 		}
 	}()
 
-	// A wildcard registration matches event names rather than event values, so
-	// its listeners only ever see the name of the event that matched.
-	if l.wildcard {
+	// A listener only sees a value when its registration named one, and a
+	// wildcard pattern names no event at all.
+	if l.wildcard || l.bound == nil {
 		evt = nil
 	}
 
@@ -132,10 +132,6 @@ func callListener(queue contractsqueue.Queue, l *listener, eventName string, evt
 	}
 
 	if l.job != nil && options.Enable {
-		// A listener registered on the name still receives the value the dispatch
-		// carries, so the worker needs its type to rebuild it.
-		l.job.types.addEvent(evt)
-
 		queued, err := queueArgs(eventName, evt, args)
 		if err != nil {
 			return err

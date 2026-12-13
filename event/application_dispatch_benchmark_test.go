@@ -16,7 +16,7 @@ func benchmarkApplication(b *testing.B, patterns int) *Application {
 
 	noop := func(evt any, args ...any) error { return nil }
 	listen := func(pattern string) {
-		l, err := newFuncListener(noop)
+		l, err := newFuncListener(noop, nil)
 		if err != nil {
 			b.Fatal(err)
 		}

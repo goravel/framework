@@ -234,33 +234,32 @@ func TestApplication_DispatchQueuesAValueListenerWithTheSerializedEvent(t *testi
 	assert.False(t, app.Dispatch(&valueEvent{ID: 7}).Failed())
 }
 
-func TestApplication_DispatchQueuesANameListenerReachedByAValue(t *testing.T) {
+func TestApplication_DispatchGivesANameRegistrationTheName(t *testing.T) {
 	mockQueue := mocksqueue.NewQueue(t)
 	mockPendingJob := mocksqueue.NewPendingJob(t)
 
 	const name = "github.com/goravel/framework/event.valueEvent"
 
-	listener := &recordingListener{
-		signature: "queued",
-		options:   event.Queue{Enable: true},
-	}
+	queued := &recordingListener{signature: "queued", options: event.Queue{Enable: true}}
+	inProcess := &recordingListener{signature: "sync"}
 
-	mockQueue.EXPECT().Register(mock.Anything).Once()
+	mockQueue.EXPECT().Register(mock.Anything).Twice()
+	// The registration named no value, so the payload carries no event for the
+	// worker to rebuild.
 	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
 		{Type: "string", Value: name},
-		{Type: "string", Value: `{"ID":7}`},
+		{Type: "string", Value: ""},
 	}).Return(mockPendingJob).Once()
 	mockPendingJob.EXPECT().Dispatch().Return(nil).Once()
 
 	app := NewApplication(mockQueue)
-	assert.NoError(t, app.Listen(event.OnName(name, listener)))
+	assert.NoError(t, app.Listen(event.OnName(name, queued)))
+	assert.NoError(t, app.Listen(event.OnName(name, inProcess)))
 
 	assert.False(t, app.Dispatch(&valueEvent{ID: 7}).Failed())
-
-	// The worker rebuilds the value even though the listener was registered on
-	// the name, so both sides of the queue agree.
-	assert.NoError(t, app.listeners[name][0].job.Handle(name, `{"ID":7}`))
-	assert.Equal(t, []any{&valueEvent{ID: 7}}, listener.events)
+	// The value reaches neither path: the registration named no event.
+	assert.Equal(t, []any{name}, inProcess.events)
+	assert.Nil(t, queued.events)
 }
 
 func TestApplication_DispatchQueuedListenerError(t *testing.T) {
@@ -418,7 +417,7 @@ func TestApplication_DispatchWildcardOrderIsRegistrationOrder(t *testing.T) {
 			order = append(order, name)
 
 			return nil
-		})
+		}, nil)
 		assert.NoError(t, err)
 		assert.NoError(t, app.addListener(pattern, l))
 	}
@@ -469,11 +468,27 @@ func TestQueueJobRejectsACorruptEvent(t *testing.T) {
 }
 
 func TestQueueJobRebuildsTheEvent(t *testing.T) {
-	listener := &recordingListener{signature: "queued"}
-	job := newQueueJob(listener, &valueEvent{}, newEventTypeRegistry())
+	tests := []struct {
+		name  string
+		bound event.Event
+		want  any
+	}{
+		{name: "Pointer", bound: &valueEvent{}, want: &valueEvent{ID: 7}},
+		{name: "Value", bound: valueReceiverEvent{}, want: valueReceiverEvent{ID: 7}},
+	}
 
-	assert.NoError(t, job.Handle("github.com/goravel/framework/event.valueEvent", `{"ID":7}`))
-	assert.Equal(t, []any{&valueEvent{ID: 7}}, listener.events)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			eventName, err := getEventName(test.bound)
+			assert.NoError(t, err)
+
+			listener := &recordingListener{signature: "queued"}
+			job := newQueueJob(listener, test.bound, newEventTypeRegistry())
+
+			assert.NoError(t, job.Handle(eventName, `{"ID":7}`))
+			assert.Equal(t, []any{test.want}, listener.events)
+		})
+	}
 }
 
 // valueEvent carries an exported field, so a queue round trip is visible.
@@ -482,6 +497,16 @@ type valueEvent struct {
 }
 
 func (r *valueEvent) Handle(args []event.Arg) ([]event.Arg, error) {
+	return args, nil
+}
+
+// valueReceiverEvent is registered as a value, so the worker must hand back a
+// value rather than a pointer.
+type valueReceiverEvent struct {
+	ID int
+}
+
+func (r valueReceiverEvent) Handle(args []event.Arg) ([]event.Arg, error) {
 	return args, nil
 }
 

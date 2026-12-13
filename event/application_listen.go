@@ -17,6 +17,8 @@ type listener struct {
 	// handle invokes the listener in the current goroutine, it is nil for
 	// listeners that always go through the queue.
 	handle func(eventName string, evt event.Event, args []event.Arg) error
+	// bound is the event the registration named, nil for a name or a pattern.
+	bound event.Event
 	// job is pushed onto the queue when the listener is queueable, nil otherwise.
 	job *queueJob
 	// queueOptions returns the queue options of the listener.
@@ -145,7 +147,7 @@ func normalizeListeners(entry event.Entry, types *eventTypeRegistry) ([]*listene
 	}
 
 	for _, fn := range entry.Funcs {
-		n, err := newFuncListener(fn)
+		n, err := newFuncListener(fn, entry.Event)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -270,6 +272,7 @@ func newListener(l event.Listener, bound event.Event, types *eventTypeRegistry) 
 		handle: func(eventName string, evt event.Event, args []event.Arg) error {
 			return l.Handle(dispatchedValue(eventName, evt), argValues(args)...)
 		},
+		bound:        bound,
 		job:          job,
 		identity:     listenerIdentity(l),
 		queueOptions: l.Queue,
@@ -278,7 +281,7 @@ func newListener(l event.Listener, bound event.Event, types *eventTypeRegistry) 
 }
 
 // newFuncListener normalizes a func(event any, args ...any) error closure.
-func newFuncListener(fn event.ListenerFunc) (*listener, error) {
+func newFuncListener(fn event.ListenerFunc, bound event.Event) (*listener, error) {
 	if fn == nil {
 		return nil, errors.EventInvalidListener.Args(typeName(reflect.TypeOf(fn)))
 	}
@@ -287,17 +290,19 @@ func newFuncListener(fn event.ListenerFunc) (*listener, error) {
 		handle: func(eventName string, evt event.Event, args []event.Arg) error {
 			return fn(dispatchedValue(eventName, evt), argValues(args)...)
 		},
+		bound: bound,
 	}, nil
 }
 
 // newLegacyListener wraps a listener registered through the deprecated Register.
 // It behaves like any other listener, the flag only lets Register overwrite the
 // listeners it registered itself without touching the ones added by Listen.
-func newLegacyListener(l event.Listener, job *queueJob) *listener {
+func newLegacyListener(l event.Listener, bound event.Event, job *queueJob) *listener {
 	return &listener{
 		handle: func(eventName string, evt event.Event, args []event.Arg) error {
 			return l.Handle(dispatchedValue(eventName, evt), argValues(args)...)
 		},
+		bound:        bound,
 		job:          job,
 		identity:     listenerIdentity(l),
 		legacy:       true,

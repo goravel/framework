@@ -112,7 +112,7 @@ func (app *Application) Register(events map[event.Event][]event.Listener) {
 		for _, l := range listeners {
 			// The job resolves the signature, asking the listener again would call
 			// into it twice for every registration.
-			reg.listeners = append(reg.listeners, newLegacyListener(l, newQueueJob(l, e, app.eventTypes)))
+			reg.listeners = append(reg.listeners, newLegacyListener(l, e, newQueueJob(l, e, app.eventTypes)))
 		}
 
 		regs = append(regs, reg)

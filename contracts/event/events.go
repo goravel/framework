@@ -34,8 +34,9 @@ type Instance interface {
 	Register(map[Event][]Listener)
 }
 
-// ListenerFunc handles a dispatched event. It receives the event value or its
-// name, whichever the dispatch carried, followed by the payload.
+// ListenerFunc handles a dispatched event. It receives the event value when its
+// entry named one and the dispatch carried one, and the canonical event name
+// otherwise, followed by the payload.
 type ListenerFunc func(event any, args ...any) error
 
 // Entry binds listeners to one event. Set Name for a name or wildcard pattern,
@@ -66,8 +67,8 @@ func Func(event Event, funcs ...ListenerFunc) Entry {
 	return Entry{Event: event, Funcs: funcs}
 }
 
-// FuncName builds an Entry for a name or wildcard pattern with closures. A
-// closure on a wildcard pattern receives the name of the event that matched.
+// FuncName builds an Entry for a name or wildcard pattern with closures. The
+// closures receive the canonical name of the event that matched.
 func FuncName(name string, funcs ...ListenerFunc) Entry {
 	return Entry{Name: name, Funcs: funcs}
 }
@@ -80,10 +81,12 @@ type Event interface {
 // Listener handles a dispatched event. It is registered through On and OnName,
 // and through the deprecated Register.
 type Listener interface {
-	// Handle the event. A Listener receives the event value when the dispatch
-	// carried one, and the canonical event name otherwise: DispatchName carries
-	// no value, and neither does a wildcard registration. Through the queue the
-	// value arrives as a JSON copy, so an unexported field arrives empty.
+	// Handle the event. The listener receives the event value when its entry
+	// named one and the dispatch carried one, as On and Func register it. A name
+	// registration receives the canonical event name instead: DispatchName
+	// carries no value, and OnName and FuncName name no value either. Through the
+	// queue the value arrives as a JSON copy, so an unexported field arrives
+	// empty.
 	Handle(event any, args ...any) error
 	// Queue configure the event queue options, the listener is pushed onto the
 	// queue instead of running synchronously when Queue().Enable is true.

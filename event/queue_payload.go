@@ -21,8 +21,9 @@ func newEventTypeRegistry() *eventTypeRegistry {
 	return &eventTypeRegistry{types: map[string]reflect.Type{}}
 }
 
-// addEvent remembers how to rebuild evt, and ignores a value that names no
-// event.
+// addEvent remembers the exact type of evt, pointer included, so that the worker
+// rebuilds the shape the registration named. A value that names no event is
+// ignored.
 func (r *eventTypeRegistry) addEvent(evt event.Event) {
 	if r == nil {
 		return
@@ -33,15 +34,10 @@ func (r *eventTypeRegistry) addEvent(evt event.Event) {
 		return
 	}
 
-	t := eventTypeOf(evt)
-	if t == nil {
-		return
-	}
-
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.types[name] = t
+	r.types[name] = reflect.TypeOf(evt)
 }
 
 func (r *eventTypeRegistry) get(name string) (reflect.Type, bool) {
@@ -55,19 +51,6 @@ func (r *eventTypeRegistry) get(name string) (reflect.Type, bool) {
 	t, ok := r.types[name]
 
 	return t, ok
-}
-
-// eventTypeOf returns the struct type of an event value, nil for a name.
-func eventTypeOf(evt event.Event) reflect.Type {
-	t := reflect.TypeOf(evt)
-	for t != nil && t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	if t == nil || t.Kind() != reflect.Struct {
-		return nil
-	}
-
-	return t
 }
 
 // dispatchedValue is what a listener receives: the event when the dispatch
@@ -95,12 +78,21 @@ func encodeEvent(eventName string, evt event.Event) (string, error) {
 	return string(encoded), nil
 }
 
-// decodeEvent rebuilds the event the dispatcher queued.
+// decodeEvent rebuilds the event the dispatcher queued, as the pointer or value
+// the registration named.
 func decodeEvent(eventType reflect.Type, payload string) (any, error) {
+	pointer := eventType.Kind() == reflect.Pointer
+	if pointer {
+		eventType = eventType.Elem()
+	}
+
 	fresh := reflect.New(eventType)
 	if err := json.Unmarshal([]byte(payload), fresh.Interface()); err != nil {
 		return nil, err
 	}
+	if pointer {
+		return fresh.Interface(), nil
+	}
 
-	return fresh.Interface(), nil
+	return fresh.Elem().Interface(), nil
 }
