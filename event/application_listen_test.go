@@ -166,6 +166,13 @@ func TestApplication_Listen(t *testing.T) {
 			},
 		},
 		{
+			name: "NilFunc",
+			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
+				return app.Listen(event.Func(&userCreated{}, nil))
+			},
+			expectedErr: errors.EventInvalidListener.Args("github.com/goravel/framework/contracts/event.ListenerFunc"),
+		},
+		{
 			name: "NameWins",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
 				mockQueue.EXPECT().Register(mock.Anything).Once()

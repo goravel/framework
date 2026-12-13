@@ -61,8 +61,7 @@ func OnName(name string, listeners ...Listener) Entry {
 	return Entry{Name: name, Listeners: listeners}
 }
 
-// Func builds an Entry for the event value with closures. Each closure receives
-// the dispatched event value followed by the payload.
+// Func builds an Entry for the event value with closures.
 func Func(event Event, funcs ...ListenerFunc) Entry {
 	return Entry{Event: event, Funcs: funcs}
 }
