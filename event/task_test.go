@@ -26,7 +26,7 @@ func (receiver *TestQueueListener) Queue(args ...any) event.Queue {
 	}
 }
 
-func (receiver *TestQueueListener) Handle(eventName string, args ...any) error {
+func (receiver *TestQueueListener) Handle(event any, args ...any) error {
 	return nil
 }
 
@@ -129,6 +129,7 @@ func TestDispatchWithQueue(t *testing.T) {
 	mockQueue.EXPECT().Register(mock.Anything).Maybe()
 	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
 		{Type: "string", Value: "github.com/goravel/framework/event.TestEvent"},
+		{Type: "string", Value: "{}"},
 		{Type: "string", Value: "test"},
 	}).Return(mockPendingJob).Once()
 	mockPendingJob.EXPECT().OnConnection("redis").Return(mockPendingJob).Once()

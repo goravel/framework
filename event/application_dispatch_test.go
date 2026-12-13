@@ -193,10 +193,11 @@ func TestApplication_DispatchQueuedListener(t *testing.T) {
 	}
 
 	mockQueue.EXPECT().Register(mock.Anything).Once()
-	// The event name travels as the first queue argument, only scalars survive
-	// the queue boundary.
+	// The event name leads the payload, the serialized event follows it. A name
+	// dispatch carries no value, so the event slot stays empty.
 	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
 		{Type: "string", Value: "user.created"},
+		{Type: "string", Value: ""},
 		{Type: "string", Value: "goravel"},
 	}).Return(mockPendingJob).Once()
 	mockPendingJob.EXPECT().OnConnection("redis").Return(mockPendingJob).Once()
@@ -213,6 +214,55 @@ func TestApplication_DispatchQueuedListener(t *testing.T) {
 	assert.Nil(t, listener.events)
 }
 
+func TestApplication_DispatchQueuesAValueListenerWithTheSerializedEvent(t *testing.T) {
+	mockQueue := mocksqueue.NewQueue(t)
+	mockPendingJob := mocksqueue.NewPendingJob(t)
+
+	mockQueue.EXPECT().Register(mock.Anything).Once()
+	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
+		{Type: "string", Value: "github.com/goravel/framework/event.valueEvent"},
+		{Type: "string", Value: `{"ID":7}`},
+	}).Return(mockPendingJob).Once()
+	mockPendingJob.EXPECT().Dispatch().Return(nil).Once()
+
+	app := NewApplication(mockQueue)
+	assert.NoError(t, app.Listen(event.On(&valueEvent{}, &recordingListener{
+		signature: "queued",
+		options:   event.Queue{Enable: true},
+	})))
+
+	assert.False(t, app.Dispatch(&valueEvent{ID: 7}).Failed())
+}
+
+func TestApplication_DispatchQueuesANameListenerReachedByAValue(t *testing.T) {
+	mockQueue := mocksqueue.NewQueue(t)
+	mockPendingJob := mocksqueue.NewPendingJob(t)
+
+	const name = "github.com/goravel/framework/event.valueEvent"
+
+	listener := &recordingListener{
+		signature: "queued",
+		options:   event.Queue{Enable: true},
+	}
+
+	mockQueue.EXPECT().Register(mock.Anything).Once()
+	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
+		{Type: "string", Value: name},
+		{Type: "string", Value: `{"ID":7}`},
+	}).Return(mockPendingJob).Once()
+	mockPendingJob.EXPECT().Dispatch().Return(nil).Once()
+
+	app := NewApplication(mockQueue)
+	assert.NoError(t, app.Listen(event.OnName(name, listener)))
+
+	assert.False(t, app.Dispatch(&valueEvent{ID: 7}).Failed())
+
+	// The worker rebuilds the value even though the listener was registered on
+	// the name, so both sides of the queue agree.
+	assert.NoError(t, app.listeners[name][0].job.Handle(name, `{"ID":7}`))
+	assert.Equal(t, []any{&valueEvent{ID: 7}}, listener.events)
+}
+
 func TestApplication_DispatchQueuedListenerError(t *testing.T) {
 	mockQueue := mocksqueue.NewQueue(t)
 	mockPendingJob := mocksqueue.NewPendingJob(t)
@@ -220,6 +270,7 @@ func TestApplication_DispatchQueuedListenerError(t *testing.T) {
 	mockQueue.EXPECT().Register(mock.Anything).Once()
 	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
 		{Type: "string", Value: "user.created"},
+		{Type: "string", Value: ""},
 	}).Return(mockPendingJob).Once()
 	mockPendingJob.EXPECT().Dispatch().Return(errors.New("queue error")).Once()
 
@@ -259,7 +310,7 @@ func TestApplication_DispatchListenerRegisteredThroughRegister(t *testing.T) {
 	// A listener registered through the deprecated Register is reached by
 	// Dispatch, and runs in process because it doesn't enable queueing.
 	assert.False(t, app.Dispatch(&userCreated{}, []event.Arg{{Type: "string", Value: "goravel"}}).Failed())
-	assert.Equal(t, []any{"github.com/goravel/framework/event.userCreated"}, listener.events)
+	assert.Equal(t, []any{&userCreated{}}, listener.events)
 	assert.Equal(t, [][]any{{"goravel"}}, listener.args)
 }
 
@@ -382,18 +433,81 @@ func TestApplication_DispatchWildcardOrderIsRegistrationOrder(t *testing.T) {
 
 func TestQueueJobRecoversFromPanic(t *testing.T) {
 	// A panic in a queue worker must fail the job, not take the process down.
-	job := newQueueJob(&recordingListener{signature: "panicking", panics: true})
+	job := newQueueJob(&recordingListener{signature: "panicking", panics: true}, nil, newEventTypeRegistry())
 
-	err := job.Handle("user.created")
+	err := job.Handle("user.created", "")
 
 	assert.EqualError(t, err, errors.EventListenerPanic.Args("panicking", "listener panicked").Error())
 }
 
 func TestQueueJobRejectsANonStringEvent(t *testing.T) {
-	job := newQueueJob(&recordingListener{signature: "queued"})
+	job := newQueueJob(&recordingListener{signature: "queued"}, nil, newEventTypeRegistry())
 
 	assert.EqualError(t, job.Handle(), errors.EventQueueMissingEvent.Args("queued").Error())
 	assert.EqualError(t, job.Handle(42), errors.EventQueueMissingEvent.Args("queued").Error())
+}
+
+func TestQueueJobRejectsACorruptEvent(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload any
+		reason  string
+	}{
+		{name: "EventSlotIsNotAString", payload: 42, reason: "the event slot is not a string"},
+		{name: "EventTypeIsNotRegistered", payload: `{"ID":7}`, reason: "the event type is not registered"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			job := newQueueJob(&recordingListener{signature: "queued"}, nil, newEventTypeRegistry())
+
+			err := job.Handle("github.com/goravel/framework/event.valueEvent", test.payload)
+
+			assert.EqualError(t, err, errors.EventQueueCorruptEvent.Args("queued", test.reason).Error())
+		})
+	}
+}
+
+func TestQueueJobRebuildsTheEvent(t *testing.T) {
+	listener := &recordingListener{signature: "queued"}
+	job := newQueueJob(listener, &valueEvent{}, newEventTypeRegistry())
+
+	assert.NoError(t, job.Handle("github.com/goravel/framework/event.valueEvent", `{"ID":7}`))
+	assert.Equal(t, []any{&valueEvent{ID: 7}}, listener.events)
+}
+
+// valueEvent carries an exported field, so a queue round trip is visible.
+type valueEvent struct {
+	ID int
+}
+
+func (r *valueEvent) Handle(args []event.Arg) ([]event.Arg, error) {
+	return args, nil
+}
+
+// chanEvent carries a field the JSON encoder refuses, so it can not be queued.
+type chanEvent struct {
+	Ch chan int
+}
+
+func (r *chanEvent) Handle(args []event.Arg) ([]event.Arg, error) {
+	return args, nil
+}
+
+func TestApplication_DispatchRejectsAnEventTheQueueCanNotCopy(t *testing.T) {
+	mockQueue := mocksqueue.NewQueue(t)
+	mockQueue.EXPECT().Register(mock.Anything).Once()
+
+	app := NewApplication(mockQueue)
+	assert.NoError(t, app.Listen(event.On(&chanEvent{}, &recordingListener{
+		signature: "queued",
+		options:   event.Queue{Enable: true},
+	})))
+
+	result := app.Dispatch(&chanEvent{Ch: make(chan int)})
+
+	assert.True(t, result.Failed())
+	assert.ErrorIs(t, result.Error(), errors.EventQueueEventNotJSON)
 }
 
 type panickingEvent struct{}
@@ -477,6 +591,7 @@ func TestApplication_DispatchQueuesAListenerRegisteredThroughRegister(t *testing
 	mockQueue.EXPECT().Register(mock.Anything).Once()
 	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
 		{Type: "string", Value: name},
+		{Type: "string", Value: "{}"},
 		{Type: "string", Value: "goravel"},
 	}).Return(mockPendingJob).Once()
 	mockPendingJob.EXPECT().Dispatch().Return(nil).Once()
@@ -494,9 +609,11 @@ func TestApplication_DispatchQueuesAWildcardListenerWithTheMatchedName(t *testin
 
 	mockQueue.EXPECT().Register(mock.Anything).Once()
 	// The pattern is what the listener was registered on, the queue must carry
-	// the name of the event that actually matched.
+	// the name of the event that actually matched. A wildcard matches names, so
+	// its event slot stays empty.
 	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
 		{Type: "string", Value: "user.created"},
+		{Type: "string", Value: ""},
 	}).Return(mockPendingJob).Once()
 	mockPendingJob.EXPECT().Dispatch().Return(nil).Once()
 

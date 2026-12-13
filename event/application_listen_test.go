@@ -44,12 +44,12 @@ func (r *recordingListener) Queue(args ...any) event.Queue {
 	return r.options
 }
 
-func (r *recordingListener) Handle(eventName string, args ...any) error {
+func (r *recordingListener) Handle(event any, args ...any) error {
 	if r.panics {
 		panic("listener panicked")
 	}
 
-	r.events = append(r.events, eventName)
+	r.events = append(r.events, event)
 	r.args = append(r.args, args)
 
 	return r.err
@@ -296,12 +296,12 @@ func TestApplication_ListenCollectsEveryError(t *testing.T) {
 
 func TestQueueJob(t *testing.T) {
 	listener := &recordingListener{signature: "recording"}
-	job := newQueueJob(listener)
+	job := newQueueJob(listener, nil, newEventTypeRegistry())
 
 	assert.Equal(t, "recording", job.Signature())
 	assert.EqualError(t, job.Handle(), errors.EventQueueMissingEvent.Args("recording").Error())
 
-	assert.NoError(t, job.Handle("user.created", "first", "second"))
+	assert.NoError(t, job.Handle("user.created", "", "first", "second"))
 	assert.Equal(t, []any{"user.created"}, listener.events)
 	assert.Equal(t, [][]any{{"first", "second"}}, listener.args)
 }
@@ -392,7 +392,7 @@ type valueListener struct{}
 
 func (r valueListener) Signature() string             { return "value" }
 func (r valueListener) Queue(args ...any) event.Queue { return event.Queue{} }
-func (r valueListener) Handle(string, ...any) error   { return nil }
+func (r valueListener) Handle(any, ...any) error      { return nil }
 
 func TestApplication_ListenRejectsAValueListener(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))

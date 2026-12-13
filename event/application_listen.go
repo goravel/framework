@@ -16,9 +16,9 @@ import (
 type listener struct {
 	// handle invokes the listener in the current goroutine, it is nil for
 	// listeners that always go through the queue.
-	handle func(eventName string, evt any, args []event.Arg) error
+	handle func(eventName string, evt event.Event, args []event.Arg) error
 	// job is pushed onto the queue when the listener is queueable, nil otherwise.
-	job contractsqueue.Job
+	job *queueJob
 	// queueOptions returns the queue options of the listener.
 	queueOptions func(args ...any) event.Queue
 	// signature is the unique identifier of the listener, empty for closures.
@@ -41,17 +41,22 @@ type wildcardEntry struct {
 	listeners []*listener
 }
 
-// queueJob adapts an event.Listener to the queue.Job interface, the queue
-// only carries scalar arguments so the event name travels as the first one.
+// queueJob adapts an event.Listener to the queue.Job interface. The queue only
+// carries scalars, so the payload leads with the event name and its JSON copy.
 type queueJob struct {
 	listener  event.Listener
 	signature string
+	types     *eventTypeRegistry
 }
 
 // newQueueJob resolves the listener's signature once, so that the worker and its
-// panic recovery never have to call back into the listener.
-func newQueueJob(l event.Listener) *queueJob {
-	return &queueJob{listener: l, signature: l.Signature()}
+// panic recovery never have to call back into the listener. It also records how
+// to rebuild the event the listener is bound to.
+func newQueueJob(l event.Listener, bound event.Event, types *eventTypeRegistry) *queueJob {
+	job := &queueJob{listener: l, signature: l.Signature(), types: types}
+	types.addEvent(bound)
+
+	return job
 }
 
 func (j *queueJob) Signature() string {
@@ -68,7 +73,7 @@ func (j *queueJob) Handle(args ...any) (err error) {
 		}
 	}()
 
-	if len(args) == 0 {
+	if len(args) < 2 {
 		return errors.EventQueueMissingEvent.Args(j.signature)
 	}
 
@@ -77,7 +82,25 @@ func (j *queueJob) Handle(args ...any) (err error) {
 		return errors.EventQueueMissingEvent.Args(j.signature)
 	}
 
-	return j.listener.Handle(eventName, args[1:]...)
+	payload, ok := args[1].(string)
+	if !ok {
+		return errors.EventQueueCorruptEvent.Args(j.signature, "the event slot is not a string")
+	}
+
+	listenerEvent := any(eventName)
+	if payload != "" {
+		eventType, ok := j.types.get(eventName)
+		if !ok {
+			return errors.EventQueueCorruptEvent.Args(j.signature, "the event type is not registered")
+		}
+
+		listenerEvent, err = decodeEvent(eventType, payload)
+		if err != nil {
+			return errors.EventQueueCorruptEvent.Args(j.signature, err)
+		}
+	}
+
+	return j.listener.Handle(listenerEvent, args[2:]...)
 }
 
 // Listen registers the listeners of one entry, see event.Instance.
@@ -87,7 +110,7 @@ func (app *Application) Listen(entry event.Entry) error {
 		return err
 	}
 
-	normalized, err := normalizeListeners(entry)
+	normalized, err := normalizeListeners(entry, app.eventTypes)
 	if err != nil {
 		return err
 	}
@@ -107,12 +130,12 @@ func (app *Application) Listen(entry event.Entry) error {
 
 // normalizeListeners turns every listener form of an entry into its internal
 // representation, rejecting all of them before anything is registered.
-func normalizeListeners(entry event.Entry) ([]*listener, error) {
+func normalizeListeners(entry event.Entry, types *eventTypeRegistry) ([]*listener, error) {
 	normalized := make([]*listener, 0, len(entry.Listeners)+len(entry.Funcs))
 	var errs []error
 
 	for _, l := range entry.Listeners {
-		n, err := newListener(l)
+		n, err := newListener(l, entry.Event, types)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -225,7 +248,7 @@ func listenerIdentity(l any) any {
 }
 
 // newListener normalizes an event.Listener into a listener.
-func newListener(l event.Listener) (*listener, error) {
+func newListener(l event.Listener, bound event.Event, types *eventTypeRegistry) (*listener, error) {
 	if l == nil {
 		return nil, errors.EventInvalidListener.Args("<nil>")
 	}
@@ -238,14 +261,14 @@ func newListener(l event.Listener) (*listener, error) {
 		return nil, errors.EventListenerNotPointer.Args(typeName(reflect.TypeOf(l)))
 	}
 
-	job := newQueueJob(l)
+	job := newQueueJob(l, bound, types)
 	if job.Signature() == "" {
 		return nil, errors.EventListenerEmptySignature.Args(typeName(reflect.TypeOf(l)))
 	}
 
 	return &listener{
-		handle: func(eventName string, evt any, args []event.Arg) error {
-			return l.Handle(eventName, argValues(args)...)
+		handle: func(eventName string, evt event.Event, args []event.Arg) error {
+			return l.Handle(dispatchedValue(eventName, evt), argValues(args)...)
 		},
 		job:          job,
 		identity:     listenerIdentity(l),
@@ -261,8 +284,8 @@ func newFuncListener(fn event.ListenerFunc) (*listener, error) {
 	}
 
 	return &listener{
-		handle: func(eventName string, evt any, args []event.Arg) error {
-			return fn(evt, argValues(args)...)
+		handle: func(eventName string, evt event.Event, args []event.Arg) error {
+			return fn(dispatchedValue(eventName, evt), argValues(args)...)
 		},
 	}, nil
 }
@@ -270,16 +293,16 @@ func newFuncListener(fn event.ListenerFunc) (*listener, error) {
 // newLegacyListener wraps a listener registered through the deprecated Register.
 // It behaves like any other listener, the flag only lets Register overwrite the
 // listeners it registered itself without touching the ones added by Listen.
-func newLegacyListener(l event.Listener, signature string) *listener {
+func newLegacyListener(l event.Listener, job *queueJob) *listener {
 	return &listener{
-		handle: func(eventName string, evt any, args []event.Arg) error {
-			return l.Handle(eventName, argValues(args)...)
+		handle: func(eventName string, evt event.Event, args []event.Arg) error {
+			return l.Handle(dispatchedValue(eventName, evt), argValues(args)...)
 		},
-		job:          &queueJob{listener: l, signature: signature},
+		job:          job,
 		identity:     listenerIdentity(l),
 		legacy:       true,
 		queueOptions: l.Queue,
-		signature:    signature,
+		signature:    job.Signature(),
 	}
 }
 

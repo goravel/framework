@@ -64,15 +64,9 @@ func dispatch(queue contractsqueue.Queue, fake *Fake, evt event.Event, eventName
 		return nil
 	}
 
-	// A name dispatch carries no value, so its listeners receive the name.
-	listenerEvent := any(eventName)
-	if evt != nil {
-		listenerEvent = evt
-	}
-
 	if len(listeners) == 0 {
 		if mode.requireListeners {
-			return []error{errors.EventListenerNotBind.Args(listenerEvent)}
+			return []error{errors.EventListenerNotBind.Args(dispatchedValue(eventName, evt))}
 		}
 
 		// Without a listener there is nothing to prepare the payload for, so the
@@ -93,7 +87,7 @@ func dispatch(queue contractsqueue.Queue, fake *Fake, evt event.Event, eventName
 
 	var errs []error
 	for _, l := range listeners {
-		if err := callListener(queue, l, eventName, listenerEvent, args); err != nil {
+		if err := callListener(queue, l, eventName, evt, args); err != nil {
 			errs = append(errs, err)
 			if mode.stopOnError {
 				break
@@ -119,12 +113,18 @@ func handleEvent(e event.Event, eventName string, args []event.Arg) (handled []e
 
 // callListener runs a single listener, a panicking listener fails on its own
 // without breaking the rest of the dispatch.
-func callListener(queue contractsqueue.Queue, l *listener, eventName string, evt any, args []event.Arg) (err error) {
+func callListener(queue contractsqueue.Queue, l *listener, eventName string, evt event.Event, args []event.Arg) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = errors.EventListenerPanic.Args(eventName, r)
 		}
 	}()
+
+	// A wildcard registration matches event names rather than event values, so
+	// its listeners only ever see the name of the event that matched.
+	if l.wildcard {
+		evt = nil
+	}
 
 	var options event.Queue
 	if l.queueOptions != nil {
@@ -132,13 +132,16 @@ func callListener(queue contractsqueue.Queue, l *listener, eventName string, evt
 	}
 
 	if l.job != nil && options.Enable {
-		return dispatchToQueue(queue, l.job, options, queueArgs(eventName, args))
-	}
+		// A listener registered on the name still receives the value the dispatch
+		// carries, so the worker needs its type to rebuild it.
+		l.job.types.addEvent(evt)
 
-	// Wildcard listeners are registered on a pattern rather than on an event, so
-	// they receive the name of the event that matched.
-	if l.wildcard {
-		return l.handle(eventName, eventName, args)
+		queued, err := queueArgs(eventName, evt, args)
+		if err != nil {
+			return err
+		}
+
+		return dispatchToQueue(queue, l.job, options, queued)
 	}
 
 	return l.handle(eventName, evt, args)

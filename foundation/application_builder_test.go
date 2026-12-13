@@ -122,7 +122,7 @@ type orderShippedListener struct{}
 
 func (r *orderShippedListener) Signature() string                      { return "order_shipped" }
 func (r *orderShippedListener) Queue(args ...any) contractsevent.Queue { return contractsevent.Queue{} }
-func (r *orderShippedListener) Handle(string, ...any) error            { return nil }
+func (r *orderShippedListener) Handle(any, ...any) error               { return nil }
 
 func (s *ApplicationBuilderTestSuite) TestWithEvents() {
 	//nolint:staticcheck // The deprecated method is still supported.

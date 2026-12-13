@@ -80,10 +80,11 @@ type Event interface {
 // Listener handles a dispatched event. It is registered through On and OnName,
 // and through the deprecated Register.
 type Listener interface {
-	// Handle the event. A Listener receives only the canonical event name, never
-	// the event object itself. Any event data it needs must travel in args so that
-	// it behaves the same in process and through the queue.
-	Handle(eventName string, args ...any) error
+	// Handle the event. A Listener receives the event value when the dispatch
+	// carried one, and the canonical event name otherwise: DispatchName carries
+	// no value, and neither does a wildcard registration. Through the queue the
+	// value arrives as a JSON copy, so an unexported field arrives empty.
+	Handle(event any, args ...any) error
 	// Queue configure the event queue options, the listener is pushed onto the
 	// queue instead of running synchronously when Queue().Enable is true.
 	Queue(args ...any) Queue

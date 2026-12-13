@@ -13,6 +13,7 @@ var _ event.Instance = (*Application)(nil)
 
 type Application struct {
 	events     map[event.Event][]event.Listener
+	eventTypes *eventTypeRegistry
 	fake       *Fake
 	listeners  map[string][]*listener
 	queue      contractsqueue.Queue
@@ -23,6 +24,7 @@ type Application struct {
 
 func NewApplication(queue contractsqueue.Queue) *Application {
 	app := &Application{
+		eventTypes: newEventTypeRegistry(),
 		listeners:  make(map[string][]*listener),
 		queue:      queue,
 		registered: make(map[string]any),
@@ -110,8 +112,7 @@ func (app *Application) Register(events map[event.Event][]event.Listener) {
 		for _, l := range listeners {
 			// The job resolves the signature, asking the listener again would call
 			// into it twice for every registration.
-			job := newQueueJob(l)
-			reg.listeners = append(reg.listeners, newLegacyListener(l, job.Signature()))
+			reg.listeners = append(reg.listeners, newLegacyListener(l, newQueueJob(l, e, app.eventTypes)))
 		}
 
 		regs = append(regs, reg)

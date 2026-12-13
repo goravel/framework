@@ -119,7 +119,7 @@ func TestApplication_RegisterDoesNotOverwriteAnotherListenersQueueClaim(t *testi
 
 	assert.Equal(t, claimed, app.registered["sig"])
 	assert.False(t, app.Dispatch(&userUpdated{}, nil).Failed())
-	assert.Equal(t, []any{"github.com/goravel/framework/event.userUpdated"}, second.events)
+	assert.Equal(t, []any{&userUpdated{}}, second.events)
 }
 
 func TestApplication_RegisterThenListenWithTheSameListenerRegistersTheJobOnce(t *testing.T) {
