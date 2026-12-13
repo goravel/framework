@@ -487,7 +487,7 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 		builder := NewApplicationBuilder(s.app)
 		builder.eventListeners = func() []event.Entry {
 			return []event.Entry{
-				event.OnFunc(&orderShippedEvent{}, nil),
+				event.Func(&orderShippedEvent{}, nil),
 				event.OnName("user.*", listener),
 			}
 		}
@@ -500,19 +500,19 @@ func (s *ApplicationTestSuite) TestConfigureEventListeners_WithEventListeners() 
 		s.Contains(output, "failed to register event listeners: boom")
 	})
 
-	s.Run("the closure form reaches Listen", func() {
+	s.Run("the name closure form reaches Listen", func() {
 		s.SetupTest()
 
 		eventFacade := mocksevent.NewInstance(s.T())
 		// testify cannot compare func values, so match the form instead.
 		eventFacade.EXPECT().Listen(mock.MatchedBy(func(entry event.Entry) bool {
-			return entry.Event != nil && len(entry.Handlers) == 1
+			return entry.Name == "order.*" && len(entry.Funcs) == 1
 		})).Return(nil).Once()
 		s.app.Instance(binding.Event, eventFacade)
 
 		builder := NewApplicationBuilder(s.app)
 		builder.eventListeners = func() []event.Entry {
-			return []event.Entry{event.Handle(func(evt *orderShippedEvent) error { return nil })}
+			return []event.Entry{event.FuncName("order.*", func(evt any, args ...any) error { return nil })}
 		}
 		s.app.builder = builder
 

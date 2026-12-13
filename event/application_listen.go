@@ -87,7 +87,7 @@ func (app *Application) Listen(entry event.Entry) error {
 		return err
 	}
 
-	normalized, err := normalizeListeners(name, entry)
+	normalized, err := normalizeListeners(entry)
 	if err != nil {
 		return err
 	}
@@ -107,8 +107,8 @@ func (app *Application) Listen(entry event.Entry) error {
 
 // normalizeListeners turns every listener form of an entry into its internal
 // representation, rejecting all of them before anything is registered.
-func normalizeListeners(name string, entry event.Entry) ([]*listener, error) {
-	normalized := make([]*listener, 0, len(entry.Listeners)+len(entry.Funcs)+len(entry.Handlers))
+func normalizeListeners(entry event.Entry) ([]*listener, error) {
+	normalized := make([]*listener, 0, len(entry.Listeners)+len(entry.Funcs))
 	var errs []error
 
 	for _, l := range entry.Listeners {
@@ -123,16 +123,6 @@ func normalizeListeners(name string, entry event.Entry) ([]*listener, error) {
 
 	for _, fn := range entry.Funcs {
 		n, err := newFuncListener(fn)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-
-		normalized = append(normalized, n)
-	}
-
-	for _, h := range entry.Handlers {
-		n, err := newHandlerListener(name, h)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -277,41 +267,6 @@ func newFuncListener(fn event.ListenerFunc) (*listener, error) {
 	}, nil
 }
 
-// newHandlerListener normalizes an event.Handler, which can only ever be called
-// for the event type it was built for.
-func newHandlerListener(name string, h event.Handler) (*listener, error) {
-	if isNil(h) {
-		return nil, errors.EventInvalidListener.Args(typeDisplay(reflect.TypeOf(h)))
-	}
-	if !h.Valid() {
-		return nil, errors.EventInvalidListener.Args("<nil>")
-	}
-
-	handlerName, err := getEventName(h.Event())
-	if err != nil {
-		return nil, err
-	}
-	if handlerName != name {
-		return nil, errors.EventListenerEventMismatch.Args(handlerName, name)
-	}
-
-	return &listener{
-		handle: func(eventName string, evt any, args []event.Arg) error {
-			value, ok := evt.(event.Event)
-			if !ok {
-				return errors.EventListenerTypeMismatch.Args(eventName, reflect.TypeOf(h.Event()).String(), evt)
-			}
-
-			handled, err := h.Invoke(value)
-			if !handled {
-				return errors.EventListenerTypeMismatch.Args(eventName, reflect.TypeOf(h.Event()).String(), evt)
-			}
-
-			return err
-		},
-	}, nil
-}
-
 // newLegacyListener wraps a listener registered through the deprecated Register.
 // It behaves like any other listener, the flag only lets Register overwrite the
 // listeners it registered itself without touching the ones added by Listen.
@@ -363,16 +318,6 @@ func typeName(t reflect.Type) string {
 	}
 
 	return t.PkgPath() + "." + t.Name()
-}
-
-// typeDisplay returns the fully qualified name of a type, "<nil>" when there is
-// none.
-func typeDisplay(t reflect.Type) string {
-	if t == nil {
-		return "<nil>"
-	}
-
-	return typeName(t)
 }
 
 // matchWildcard reports whether a name matches a pattern in which "*" stands for

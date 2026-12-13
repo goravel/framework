@@ -18,7 +18,7 @@ func TestApplication_Dispatch(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
 	var received []any
-	assert.NoError(t, app.Listen(event.OnFunc(&userCreated{}, func(evt any, args ...any) error {
+	assert.NoError(t, app.Listen(event.Func(&userCreated{}, func(evt any, args ...any) error {
 		received = append(received, evt, args)
 
 		return nil
@@ -102,6 +102,20 @@ func TestApplication_DispatchWildcard(t *testing.T) {
 	assert.Equal(t, []any{"github.com/goravel/framework/event.userCreated"}, typeListener.events)
 }
 
+func TestApplication_DispatchFuncNameWildcard(t *testing.T) {
+	app := NewApplication(mocksqueue.NewQueue(t))
+
+	var received []any
+	assert.NoError(t, app.Listen(event.FuncName("user.*", func(evt any, args ...any) error {
+		received = append(received, evt)
+
+		return nil
+	})))
+
+	assert.False(t, app.DispatchName("user.created").Failed())
+	assert.Equal(t, []any{"user.created"}, received)
+}
+
 func TestApplication_DispatchMatchesAPatternRegisteredLater(t *testing.T) {
 	mockQueue := mocksqueue.NewQueue(t)
 	mockQueue.EXPECT().Register(mock.Anything).Twice()
@@ -118,35 +132,6 @@ func TestApplication_DispatchMatchesAPatternRegisteredLater(t *testing.T) {
 
 	assert.Len(t, first.events, 2)
 	assert.Len(t, second.events, 1)
-}
-
-func TestApplication_DispatchTypedClosure(t *testing.T) {
-	app := NewApplication(mocksqueue.NewQueue(t))
-
-	var received *userCreated
-	assert.NoError(t, app.Listen(event.Handle(func(evt *userCreated) error {
-		received = evt
-
-		return nil
-	})))
-
-	evt := &userCreated{}
-	assert.False(t, app.Dispatch(evt, nil).Failed())
-	assert.Same(t, evt, received)
-}
-
-func TestApplication_DispatchHandlerWithMismatchedEvent(t *testing.T) {
-	app := NewApplication(mocksqueue.NewQueue(t))
-
-	// The handler listens on event.userCreated, but its event is dispatched by
-	// name, so it receives a string rather than the value it handles.
-	assert.NoError(t, app.Listen(event.Handle(func(evt *userCreated) error { return nil })))
-
-	name := "github.com/goravel/framework/event.userCreated"
-	result := app.DispatchName(name)
-
-	assert.True(t, result.Failed())
-	assert.EqualError(t, result.Error(), errors.EventListenerTypeMismatch.Args(name, "*event.userCreated", name).Error())
 }
 
 func TestApplication_DispatchWithoutListeners(t *testing.T) {
@@ -315,7 +300,7 @@ func TestApplication_DispatchAfterRegisterKeepsListenRegistrations(t *testing.T)
 	app := NewApplication(mockQueue)
 
 	var closureCalls int
-	assert.NoError(t, app.Listen(event.OnFunc(&userCreated{}, func(evt any, args ...any) error {
+	assert.NoError(t, app.Listen(event.Func(&userCreated{}, func(evt any, args ...any) error {
 		closureCalls++
 
 		return nil
@@ -335,7 +320,7 @@ func TestApplication_DispatchRunsEventHandleOnce(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
 	var received []any
-	assert.NoError(t, app.Listen(event.OnFunc(&transformingEvent{}, func(evt any, args ...any) error {
+	assert.NoError(t, app.Listen(event.Func(&transformingEvent{}, func(evt any, args ...any) error {
 		received = args
 
 		return nil
@@ -353,7 +338,7 @@ func TestApplication_DispatchEventHandleErrorShortCircuits(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
 	var called bool
-	assert.NoError(t, app.Listen(event.OnFunc(&TestEventHandleError{}, func(evt any, args ...any) error {
+	assert.NoError(t, app.Listen(event.Func(&TestEventHandleError{}, func(evt any, args ...any) error {
 		called = true
 
 		return nil
@@ -421,7 +406,7 @@ func TestApplication_DispatchRecoversFromAPanickingEvent(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
 	var called bool
-	assert.NoError(t, app.Listen(event.OnFunc(&panickingEvent{}, func(evt any, args ...any) error {
+	assert.NoError(t, app.Listen(event.Func(&panickingEvent{}, func(evt any, args ...any) error {
 		called = true
 
 		return nil

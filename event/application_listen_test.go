@@ -122,7 +122,7 @@ func TestApplication_Listen(t *testing.T) {
 		{
 			name: "ValueEvent",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
-				return app.Listen(event.OnFunc(&userCreated{}, func(evt any, args ...any) error { return nil }))
+				return app.Listen(event.Func(&userCreated{}, func(evt any, args ...any) error { return nil }))
 			},
 			assert: func(t *testing.T, app *Application) {
 				assert.Len(t, app.listeners["github.com/goravel/framework/event.userCreated"], 1)
@@ -133,7 +133,7 @@ func TestApplication_Listen(t *testing.T) {
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
 				mockQueue.EXPECT().Register(mock.Anything).Once()
 
-				if err := app.Listen(event.OnFunc(&userCreated{}, func(evt any, args ...any) error { return nil })); err != nil {
+				if err := app.Listen(event.Func(&userCreated{}, func(evt any, args ...any) error { return nil })); err != nil {
 					return err
 				}
 
@@ -146,30 +146,24 @@ func TestApplication_Listen(t *testing.T) {
 			},
 		},
 		{
-			name: "Handler",
+			name: "FuncName",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
-				return app.Listen(event.Handle(func(evt *userCreated) error { return nil }))
+				return app.Listen(event.FuncName("user.created", func(evt any, args ...any) error { return nil }))
 			},
 			assert: func(t *testing.T, app *Application) {
-				assert.Len(t, app.listeners["github.com/goravel/framework/event.userCreated"], 1)
+				assert.Len(t, app.listeners["user.created"], 1)
 			},
 		},
 		{
-			name: "NilHandler",
+			name: "FuncNameWildcard",
 			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
-				return app.Listen(event.Handle[*userCreated](nil))
+				return app.Listen(event.FuncName("user.*", func(evt any, args ...any) error { return nil }))
 			},
-			expectedErr: errors.EventInvalidListener.Args("<nil>"),
-		},
-		{
-			name: "HandlerOnAnotherEvent",
-			setup: func(app *Application, mockQueue *mocksqueue.Queue) error {
-				entry := event.Handle(func(evt *userCreated) error { return nil })
-				entry.Name = "user.created"
-
-				return app.Listen(entry)
+			assert: func(t *testing.T, app *Application) {
+				assert.Len(t, app.wildcards, 1)
+				assert.Equal(t, "user.*", app.wildcards[0].pattern)
+				assert.True(t, app.wildcards[0].listeners[0].wildcard)
 			},
-			expectedErr: errors.EventListenerEventMismatch.Args("github.com/goravel/framework/event.userCreated", "user.created"),
 		},
 		{
 			name: "NameWins",
@@ -276,11 +270,10 @@ func TestApplication_Listen(t *testing.T) {
 func TestApplication_ListenCollectsEveryError(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
-	var listener event.Listener
+	var nilListener *recordingListener
 	entry := event.Entry{
 		Name:      "user.created",
-		Listeners: []event.Listener{listener},
-		Handlers:  event.Handle(func(evt *userUpdated) error { return nil }).Handlers,
+		Listeners: []event.Listener{nil, nilListener},
 	}
 
 	err := app.Listen(entry)
@@ -288,7 +281,7 @@ func TestApplication_ListenCollectsEveryError(t *testing.T) {
 	// The whole entry is rejected before anything is registered.
 	expected := stderrors.Join(
 		errors.EventInvalidListener.Args("<nil>"),
-		errors.EventListenerEventMismatch.Args("github.com/goravel/framework/event.userUpdated", "user.created"),
+		errors.EventListenerNotPointer.Args("github.com/goravel/framework/event.recordingListener"),
 	)
 	assert.EqualError(t, err, expected.Error())
 	assert.Empty(t, app.listeners)

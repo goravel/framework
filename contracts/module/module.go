@@ -80,8 +80,8 @@ type ProvidesEvents interface {
 	Events() map[event.Event][]event.Listener
 }
 
-// ProvidesEventListeners contributes listeners built with event.On, event.OnFunc
-// or event.Handle, with names and wildcards built with event.OnName, merged with
+// ProvidesEventListeners contributes listeners built with event.On or event.Func,
+// with names and wildcards built with event.OnName or event.FuncName, merged with
 // the WithEventListeners entries in module registration order.
 type ProvidesEventListeners interface {
 	EventListeners() []event.Entry

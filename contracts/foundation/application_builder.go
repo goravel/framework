@@ -50,12 +50,12 @@ type ApplicationBuilder interface {
 	// WithConfig sets a callback function to configure the application.
 	WithConfig(func()) ApplicationBuilder
 	// WithEventListeners registers listeners with the event module's Listen
-	// flow. Build each entry with event.On, event.OnFunc or event.Handle for an
-	// event value, and with event.OnName for a name or wildcard pattern such as
-	// "user.*". The callback runs once at Build() time, after every service
-	// provider has booted, so it may use facades. Module ProvidesEventListeners
-	// contributions register first, then the callback's entries in slice order,
-	// after the deprecated WithEvents.
+	// flow. Build each entry with event.On or event.Func for an event value,
+	// and with event.OnName or event.FuncName for a name or wildcard pattern
+	// such as "user.*". The callback runs once at Build() time, after every
+	// service provider has booted, so it may use facades. Module
+	// ProvidesEventListeners contributions register first, then the callback's
+	// entries in slice order, after the deprecated WithEvents.
 	WithEventListeners(func() []event.Entry) ApplicationBuilder
 	// WithEvents sets event listeners for the application.
 	//

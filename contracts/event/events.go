@@ -38,27 +38,17 @@ type Instance interface {
 // name, whichever the dispatch carried, followed by the payload.
 type ListenerFunc func(event any, args ...any) error
 
-// Handler handles one event type through Handle. Invoke reports handled false
-// when the dispatched event is not the type it was built for.
-type Handler interface {
-	Event() Event
-	Invoke(event Event) (handled bool, err error)
-	// Valid reports whether the handler has a function to invoke.
-	Valid() bool
-}
-
 // Entry binds listeners to one event. Set Name for a name or wildcard pattern,
-// or Event for a value that names itself. Build it with On, OnName, OnFunc or
-// Handle.
+// or Event for a value that names itself. Build it with On, OnName, Func or
+// FuncName.
 type Entry struct {
-	// Name is the event name or wildcard pattern, set by OnName.
+	// Name is the event name or wildcard pattern, set by OnName and FuncName.
 	Name string
-	// Event is the event value, set by On, OnFunc and Handle. Listen derives the
-	// name from its type.
+	// Event is the event value, set by On and Func. Listen derives the name from
+	// its type.
 	Event     Event
 	Listeners []Listener
 	Funcs     []ListenerFunc
-	Handlers  []Handler
 }
 
 // On builds an Entry for the event value.
@@ -71,40 +61,16 @@ func OnName(name string, listeners ...Listener) Entry {
 	return Entry{Name: name, Listeners: listeners}
 }
 
-// OnFunc builds an Entry for the event value with closures.
-func OnFunc(event Event, funcs ...ListenerFunc) Entry {
+// Func builds an Entry for the event value with closures. Each closure receives
+// the dispatched event value followed by the payload.
+func Func(event Event, funcs ...ListenerFunc) Entry {
 	return Entry{Event: event, Funcs: funcs}
 }
 
-// Handle builds an Entry for the event type of fn. Listen derives the name from
-// Event, so the entry only accepts a handler of that event.
-func Handle[T Event](fn func(T) error) Entry {
-	var zero T
-
-	return Entry{Event: zero, Handlers: []Handler{handler[T]{fn: fn}}}
-}
-
-type handler[T Event] struct {
-	fn func(T) error
-}
-
-func (h handler[T]) Event() Event {
-	var zero T
-
-	return zero
-}
-
-func (h handler[T]) Invoke(event Event) (bool, error) {
-	typed, ok := event.(T)
-	if !ok {
-		return false, nil
-	}
-
-	return true, h.fn(typed)
-}
-
-func (h handler[T]) Valid() bool {
-	return h.fn != nil
+// FuncName builds an Entry for a name or wildcard pattern with closures. A
+// closure on a wildcard pattern receives the name of the event that matched.
+func FuncName(name string, funcs ...ListenerFunc) Entry {
+	return Entry{Name: name, Funcs: funcs}
 }
 
 type Event interface {
