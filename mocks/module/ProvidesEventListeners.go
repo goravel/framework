@@ -21,19 +21,19 @@ func (_m *ProvidesEventListeners) EXPECT() *ProvidesEventListeners_Expecter {
 }
 
 // EventListeners provides a mock function with no fields
-func (_m *ProvidesEventListeners) EventListeners() []event.Registration {
+func (_m *ProvidesEventListeners) EventListeners() []event.Entry {
 	ret := _m.Called()
 
 	if len(ret) == 0 {
 		panic("no return value specified for EventListeners")
 	}
 
-	var r0 []event.Registration
-	if rf, ok := ret.Get(0).(func() []event.Registration); ok {
+	var r0 []event.Entry
+	if rf, ok := ret.Get(0).(func() []event.Entry); ok {
 		r0 = rf()
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]event.Registration)
+			r0 = ret.Get(0).([]event.Entry)
 		}
 	}
 
@@ -57,12 +57,12 @@ func (_c *ProvidesEventListeners_EventListeners_Call) Run(run func()) *ProvidesE
 	return _c
 }
 
-func (_c *ProvidesEventListeners_EventListeners_Call) Return(_a0 []event.Registration) *ProvidesEventListeners_EventListeners_Call {
+func (_c *ProvidesEventListeners_EventListeners_Call) Return(_a0 []event.Entry) *ProvidesEventListeners_EventListeners_Call {
 	_c.Call.Return(_a0)
 	return _c
 }
 
-func (_c *ProvidesEventListeners_EventListeners_Call) RunAndReturn(run func() []event.Registration) *ProvidesEventListeners_EventListeners_Call {
+func (_c *ProvidesEventListeners_EventListeners_Call) RunAndReturn(run func() []event.Entry) *ProvidesEventListeners_EventListeners_Call {
 	_c.Call.Return(run)
 	return _c
 }

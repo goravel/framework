@@ -15,9 +15,10 @@ type Task struct {
 }
 
 func NewTask(queue contractsqueue.Queue, args []event.Arg, evt event.Event, listeners []event.Listener) *Task {
+	types := newEventTypeRegistry()
 	normalized := make([]*listener, 0, len(listeners))
 	for _, l := range listeners {
-		normalized = append(normalized, newLegacyListener(l, l.Signature()))
+		normalized = append(normalized, newLegacyListener(l, evt, newQueueJob(l, evt, types)))
 	}
 
 	return newTask(queue, args, evt, normalized)
@@ -48,14 +49,12 @@ func (receiver *Task) Dispatch() error {
 		return receiver.err
 	}
 
-	target := event.Of(receiver.event)
-
-	name, err := targetName(target)
+	name, err := getEventName(receiver.event)
 	if err != nil {
 		return err
 	}
 
-	errs := dispatch(receiver.queue, receiver.fake, target, name, receiver.listeners, receiver.args, dispatchModeTask)
+	errs := dispatch(receiver.queue, receiver.fake, receiver.event, name, receiver.listeners, receiver.args, dispatchModeTask)
 	if len(errs) > 0 {
 		return errs[0]
 	}
@@ -78,16 +77,25 @@ func dispatchToQueue(queue contractsqueue.Queue, job contractsqueue.Job, options
 	return task.Dispatch()
 }
 
-// queueArgs builds the arguments of a queued listener, the event name leads the
-// payload for listeners that expect it, since the queue only carries scalars.
-func queueArgs(eventName string, args []event.Arg) []contractsqueue.Arg {
-	queued := make([]contractsqueue.Arg, 0, len(args)+1)
-	queued = append(queued, contractsqueue.Arg{Type: "string", Value: eventName})
+// queueArgs builds the arguments of a queued listener. The event name leads the
+// payload, the serialized event follows it, and the payload of the dispatch
+// comes last. The event slot is empty when the dispatch carried no value.
+func queueArgs(eventName string, evt event.Event, args []event.Arg) ([]contractsqueue.Arg, error) {
+	payload, err := encodeEvent(eventName, evt)
+	if err != nil {
+		return nil, err
+	}
+
+	queued := make([]contractsqueue.Arg, 0, len(args)+2)
+	queued = append(queued,
+		contractsqueue.Arg{Type: "string", Value: eventName},
+		contractsqueue.Arg{Type: "string", Value: payload},
+	)
 	for _, arg := range args {
 		queued = append(queued, contractsqueue.Arg{Type: arg.Type, Value: arg.Value})
 	}
 
-	return queued
+	return queued, nil
 }
 
 // argValues extracts the values of event arguments, they are what listeners and

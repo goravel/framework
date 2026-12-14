@@ -1,22 +1,24 @@
 package event
 
 type Instance interface {
-	// Dispatch fires the event selected by target and calls all the listeners
-	// registered for it. A name target carries no value, so its listeners
-	// receive the name string; a value target carries the event itself.
-	Dispatch(target Target, args ...Arg) Result
+	// Dispatch fires the event value and calls every listener registered under
+	// its name. Args takes at most one payload slice, like queue.Job. The
+	// event's own Handle prepares the payload before the listeners see it.
+	Dispatch(event Event, args ...[]Arg) Result
+	// DispatchName fires the event registered under name and calls every
+	// listener. The listeners receive the name and args unchanged, no Handle
+	// runs because a name carries no value.
+	DispatchName(name string, args ...[]Arg) Result
 	// Fake records the dispatched events instead of calling their listeners,
 	// until Reset is called on the returned Fake. With no targets every event
-	// is faked; otherwise only the ones selected by the targets are, as names
-	// or wildcard patterns through Name, or as values through Of, and the
-	// others still reach their listeners. Calling it again replaces the faked
-	// events and keeps the records.
-	Fake(targets ...Target) Fake
-	// Listen registers the listeners of one registration on its target event.
-	// Build the registration with On, OnFunc or Handle, and the target with
-	// Name for a name or wildcard pattern such as "user.*", or with Of for an
-	// event value.
-	Listen(registration Registration) error
+	// is faked; otherwise only the given ones are, as event values or as names
+	// or wildcard patterns such as "user.*", and the others still reach their
+	// listeners. Calling it again replaces the faked events and keeps the
+	// records.
+	Fake(targets ...any) Fake
+	// Listen registers the listeners of one entry. The event is Entry.Name when
+	// set, otherwise the name of Entry.Event.
+	Listen(entry Entry) error
 
 	// GetEvents gets all registered events.
 	//
@@ -32,100 +34,43 @@ type Instance interface {
 	Register(map[Event][]Listener)
 }
 
-// Target selects an event, either by name or wildcard pattern through Name, or
-// by value through Of.
-type Target struct {
-	name  string
-	value Event
-}
-
-// Name selects an event by name, a wildcard pattern such as "user.*" matches
-// every event sharing the prefix.
-func Name(name string) Target {
-	return Target{name: name}
-}
-
-// Of selects an event by value, the value names the event after its package
-// qualified type.
-func Of(event Event) Target {
-	return Target{value: event}
-}
-
-// Name returns the name the target selects, empty for a value target.
-func (t Target) Name() string {
-	return t.name
-}
-
-// Event returns the value the target selects, nil for a name target.
-func (t Target) Event() Event {
-	return t.value
-}
-
-// ListenerFunc handles a dispatched event. It receives the event value or its
-// name, whichever the dispatch carried, followed by the payload.
+// ListenerFunc handles a dispatched event. It receives the event value when its
+// entry named one and the dispatch carried one, and the canonical event name
+// otherwise, followed by the payload.
 type ListenerFunc func(event any, args ...any) error
 
-// Handler handles one event type through Handle. Invoke reports handled false
-// when the dispatched event is not the type it was built for.
-type Handler interface {
-	Event() Event
-	Invoke(event Event) (handled bool, err error)
-	// Valid reports whether the handler has a function to invoke.
-	Valid() bool
-}
-
-// Registration registers the listeners of one target event through
-// Instance.Listen when the application builds.
-type Registration struct {
-	Target    Target
+// Entry binds listeners to one event. Set Name for a name or wildcard pattern,
+// or Event for a value that names itself. Build it with On, OnName, Func or
+// FuncName.
+type Entry struct {
+	// Name is the event name or wildcard pattern, set by OnName and FuncName.
+	Name string
+	// Event is the event value, set by On and Func. Listen derives the name from
+	// its type.
+	Event     Event
 	Listeners []Listener
 	Funcs     []ListenerFunc
-	Handlers  []Handler
 }
 
-// On builds a Registration for target with Listener implementations.
-func On(target Target, listeners ...Listener) Registration {
-	return Registration{Target: target, Listeners: listeners}
+// On builds an Entry for the event value.
+func On(event Event, listeners ...Listener) Entry {
+	return Entry{Event: event, Listeners: listeners}
 }
 
-// OnFunc builds a Registration for target with func(event any, args ...any)
-// error closures.
-func OnFunc(target Target, funcs ...ListenerFunc) Registration {
-	return Registration{Target: target, Funcs: funcs}
+// OnName builds an Entry for a name or wildcard pattern.
+func OnName(name string, listeners ...Listener) Entry {
+	return Entry{Name: name, Listeners: listeners}
 }
 
-// Handle builds a Registration for the event type of fn. The target is the zero
-// value of that type, so its name comes from the type.
-func Handle[T Event](fn func(T) error) Registration {
-	var zero T
-
-	return Registration{
-		Target:   Of(zero),
-		Handlers: []Handler{handler[T]{fn: fn}},
-	}
+// Func builds an Entry for the event value with closures.
+func Func(event Event, funcs ...ListenerFunc) Entry {
+	return Entry{Event: event, Funcs: funcs}
 }
 
-type handler[T Event] struct {
-	fn func(T) error
-}
-
-func (h handler[T]) Event() Event {
-	var zero T
-
-	return zero
-}
-
-func (h handler[T]) Invoke(event Event) (bool, error) {
-	typed, ok := event.(T)
-	if !ok {
-		return false, nil
-	}
-
-	return true, h.fn(typed)
-}
-
-func (h handler[T]) Valid() bool {
-	return h.fn != nil
+// FuncName builds an Entry for a name or wildcard pattern with closures. The
+// closures receive the canonical name of the event that matched.
+func FuncName(name string, funcs ...ListenerFunc) Entry {
+	return Entry{Name: name, Funcs: funcs}
 }
 
 type Event interface {
@@ -133,13 +78,16 @@ type Event interface {
 	Handle(args []Arg) ([]Arg, error)
 }
 
-// Listener handles a dispatched event. It is registered through On, and
-// through the deprecated Register.
+// Listener handles a dispatched event. It is registered through On and OnName,
+// and through the deprecated Register.
 type Listener interface {
-	// Handle the event. A Listener receives only the canonical event name, never
-	// the event object itself. Any event data it needs must travel in args so that
-	// it behaves the same in process and through the queue.
-	Handle(eventName string, args ...any) error
+	// Handle the event. The listener receives the event value when its entry
+	// named one and the dispatch carried one, as On and Func register it. A name
+	// registration receives the canonical event name instead: DispatchName
+	// carries no value, and OnName and FuncName name no value either. Through the
+	// queue the value arrives as a JSON copy, so an unexported field arrives
+	// empty.
+	Handle(event any, args ...any) error
 	// Queue configure the event queue options, the listener is pushed onto the
 	// queue instead of running synchronously when Queue().Enable is true.
 	Queue(args ...any) Queue
@@ -149,11 +97,8 @@ type Listener interface {
 
 // Result aggregates the errors returned by the listeners of a single dispatch.
 type Result interface {
-	// Error returns all the listener errors joined into one, or nil when none failed.
 	Error() error
-	// Errors returns the error of each failed listener.
 	Errors() []error
-	// Failed reports whether any listener failed.
 	Failed() bool
 }
 

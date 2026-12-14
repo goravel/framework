@@ -1,6 +1,7 @@
 package event
 
 import (
+	"strconv"
 	"sync"
 	"testing"
 
@@ -17,14 +18,14 @@ func TestApplication_Dispatch(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
 	var received []any
-	assert.NoError(t, app.Listen(event.OnFunc(event.Of(&userCreated{}), func(evt any, args ...any) error {
+	assert.NoError(t, app.Listen(event.Func(&userCreated{}, func(evt any, args ...any) error {
 		received = append(received, evt, args)
 
 		return nil
 	})))
 
 	evt := &userCreated{}
-	result := app.Dispatch(event.Of(evt), event.Arg{Type: "string", Value: "goravel"})
+	result := app.Dispatch(evt, []event.Arg{{Type: "string", Value: "goravel"}})
 
 	assert.False(t, result.Failed())
 	assert.NoError(t, result.Error())
@@ -32,133 +33,133 @@ func TestApplication_Dispatch(t *testing.T) {
 }
 
 func TestApplication_DispatchWithoutPayload(t *testing.T) {
+	mockQueue := mocksqueue.NewQueue(t)
+	mockQueue.EXPECT().Register(mock.Anything).Once()
+
+	listener := &recordingListener{signature: "app.started"}
+	app := NewApplication(mockQueue)
+	assert.NoError(t, app.Listen(event.OnName("app.started", listener)))
+
+	assert.False(t, app.DispatchName("app.started").Failed())
+	assert.Equal(t, []any{"app.started"}, listener.events)
+}
+
+func TestApplication_DispatchName(t *testing.T) {
+	mockQueue := mocksqueue.NewQueue(t)
+	mockQueue.EXPECT().Register(mock.Anything).Once()
+
+	listener := &recordingListener{signature: "app"}
+	app := NewApplication(mockQueue)
+	assert.NoError(t, app.Listen(event.OnName("app.*", listener)))
+
+	// A wildcard listener receives the name of the event that matched.
+	assert.False(t, app.DispatchName("app.started").Failed())
+	assert.Equal(t, []any{"app.started"}, listener.events)
+}
+
+func TestApplication_DispatchNameEmpty(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
-	var received []any
-	assert.NoError(t, app.Listen(event.OnFunc(event.Name("app.started"), func(evt any, args ...any) error {
-		received = append(received, evt, args)
+	result := app.DispatchName("")
 
-		return nil
-	})))
+	assert.True(t, result.Failed())
+	assert.EqualError(t, result.Error(), errors.EventNameEmpty.Error())
+}
 
-	assert.False(t, app.Dispatch(event.Name("app.started")).Failed())
-	assert.Equal(t, []any{"app.started", []any{}}, received)
+func TestApplication_DispatchNameWithAndWithoutArgs(t *testing.T) {
+	app := newFakeTestApp(t)
+	fake := app.Fake()
+
+	app.DispatchName("order.shipped")
+	app.DispatchName("order.shipped", nil)
+
+	assert.True(t, fake.AssertDispatchedTimes("order.shipped", 2))
+
+	records := fake.Dispatched("order.shipped")
+	assert.Empty(t, records[0].Args())
+	assert.Empty(t, records[1].Args())
 }
 
 func TestApplication_DispatchWildcard(t *testing.T) {
+	mockQueue := mocksqueue.NewQueue(t)
+	mockQueue.EXPECT().Register(mock.Anything).Twice()
+
+	patternListener := &recordingListener{signature: "pattern"}
+	typeListener := &recordingListener{signature: "type"}
+
+	app := NewApplication(mockQueue)
+	assert.NoError(t, app.Listen(event.OnName("user.*", patternListener)))
+	assert.NoError(t, app.Listen(event.OnName("github.com/goravel/framework/event.*", typeListener)))
+
+	assert.False(t, app.DispatchName("user.created").Failed())
+	assert.False(t, app.DispatchName("user.updated").Failed())
+	assert.False(t, app.DispatchName("user.created").Failed())
+	assert.False(t, app.DispatchName("order.placed").Failed())
+	assert.False(t, app.Dispatch(&userCreated{}, nil).Failed())
+
+	// Wildcard listeners receive the name of the event that matched.
+	assert.Equal(t, []any{"user.created", "user.updated", "user.created"}, patternListener.events)
+	assert.Equal(t, []any{"github.com/goravel/framework/event.userCreated"}, typeListener.events)
+}
+
+func TestApplication_DispatchFuncNameWildcard(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
 	var received []any
-	assert.NoError(t, app.Listen(event.OnFunc(event.Name("user.*"), func(evt any, args ...any) error {
-		received = append(received, evt)
-
-		return nil
-	})))
-	assert.NoError(t, app.Listen(event.OnFunc(event.Name("github.com/goravel/framework/event.*"), func(evt any, args ...any) error {
+	assert.NoError(t, app.Listen(event.FuncName("user.*", func(evt any, args ...any) error {
 		received = append(received, evt)
 
 		return nil
 	})))
 
-	assert.False(t, app.Dispatch(event.Name("user.created")).Failed())
-	assert.False(t, app.Dispatch(event.Name("user.updated")).Failed())
-	assert.False(t, app.Dispatch(event.Name("user.created")).Failed())
-	assert.False(t, app.Dispatch(event.Name("order.placed")).Failed())
-	assert.False(t, app.Dispatch(event.Of(&userCreated{})).Failed())
-
-	// Wildcard listeners receive the name of the event that matched.
-	assert.Equal(t, []any{
-		"user.created",
-		"user.updated",
-		"user.created",
-		"github.com/goravel/framework/event.userCreated",
-	}, received)
+	assert.False(t, app.DispatchName("user.created").Failed())
+	assert.Equal(t, []any{"user.created"}, received)
 }
 
 func TestApplication_DispatchMatchesAPatternRegisteredLater(t *testing.T) {
-	app := NewApplication(mocksqueue.NewQueue(t))
+	mockQueue := mocksqueue.NewQueue(t)
+	mockQueue.EXPECT().Register(mock.Anything).Twice()
 
-	var calls int
-	assert.NoError(t, app.Listen(event.OnFunc(event.Name("user.*"), func(evt any, args ...any) error {
-		calls++
+	first := &recordingListener{signature: "first"}
+	second := &recordingListener{signature: "second"}
 
-		return nil
-	})))
-	assert.False(t, app.Dispatch(event.Name("user.created")).Failed())
+	app := NewApplication(mockQueue)
+	assert.NoError(t, app.Listen(event.OnName("user.*", first)))
+	assert.False(t, app.DispatchName("user.created").Failed())
 
-	assert.NoError(t, app.Listen(event.OnFunc(event.Name("user.cre*"), func(evt any, args ...any) error {
-		calls++
+	assert.NoError(t, app.Listen(event.OnName("user.cre*", second)))
+	assert.False(t, app.DispatchName("user.created").Failed())
 
-		return nil
-	})))
-	assert.False(t, app.Dispatch(event.Name("user.created")).Failed())
-
-	assert.Equal(t, 3, calls)
-}
-
-func TestApplication_DispatchTypedClosure(t *testing.T) {
-	app := NewApplication(mocksqueue.NewQueue(t))
-
-	var received *userCreated
-	assert.NoError(t, app.Listen(event.Handle(func(evt *userCreated) error {
-		received = evt
-
-		return nil
-	})))
-
-	evt := &userCreated{}
-	assert.False(t, app.Dispatch(event.Of(evt)).Failed())
-	assert.Same(t, evt, received)
-}
-
-func TestApplication_DispatchHandlerWithMismatchedEvent(t *testing.T) {
-	app := NewApplication(mocksqueue.NewQueue(t))
-
-	// The handler listens on event.userCreated, but its event is dispatched by
-	// name, so it receives a string rather than the value it handles.
-	assert.NoError(t, app.Listen(event.Handle(func(evt *userCreated) error { return nil })))
-
-	name := "github.com/goravel/framework/event.userCreated"
-	result := app.Dispatch(event.Name(name))
-
-	assert.True(t, result.Failed())
-	assert.EqualError(t, result.Error(), errors.EventListenerTypeMismatch.Args(name, "*event.userCreated", name).Error())
+	assert.Len(t, first.events, 2)
+	assert.Len(t, second.events, 1)
 }
 
 func TestApplication_DispatchWithoutListeners(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
-	result := app.Dispatch(event.Name("user.created"))
+	result := app.DispatchName("user.created")
 
 	assert.False(t, result.Failed())
 	assert.Nil(t, result.Errors())
 	assert.NoError(t, result.Error())
 }
 
-func TestApplication_DispatchEmptyTarget(t *testing.T) {
-	app := NewApplication(mocksqueue.NewQueue(t))
-
-	for _, target := range []event.Target{event.Target{}, event.Name("")} {
-		result := app.Dispatch(target)
-
-		assert.True(t, result.Failed())
-		assert.EqualError(t, result.Error(), errors.EventTargetEmpty.Error())
-	}
-}
-
 func TestApplication_DispatchCollectsEveryListenerError(t *testing.T) {
-	app := NewApplication(mocksqueue.NewQueue(t))
+	mockQueue := mocksqueue.NewQueue(t)
+	mockQueue.EXPECT().Register(mock.Anything).Times(3)
 
-	var calls int
-	assert.NoError(t, app.Listen(event.OnFunc(event.Name("user.created"),
-		func(evt any, args ...any) error { calls++; return errors.New("first") },
-		func(evt any, args ...any) error { calls++; return nil },
-		func(evt any, args ...any) error { calls++; return errors.New("second") },
-	)))
+	first := &recordingListener{signature: "first", err: errors.New("first")}
+	second := &recordingListener{signature: "second"}
+	third := &recordingListener{signature: "third", err: errors.New("second")}
 
-	result := app.Dispatch(event.Name("user.created"))
+	app := NewApplication(mockQueue)
+	assert.NoError(t, app.Listen(event.OnName("user.created", first, second, third)))
 
-	assert.Equal(t, 3, calls)
+	result := app.DispatchName("user.created")
+
+	assert.Len(t, first.events, 1)
+	assert.Len(t, second.events, 1)
+	assert.Len(t, third.events, 1)
 	assert.True(t, result.Failed())
 	assert.Len(t, result.Errors(), 2)
 	assert.ErrorContains(t, result.Error(), "first")
@@ -167,18 +168,18 @@ func TestApplication_DispatchCollectsEveryListenerError(t *testing.T) {
 
 func TestApplication_DispatchRecoversFromPanic(t *testing.T) {
 	mockQueue := mocksqueue.NewQueue(t)
-	mockQueue.EXPECT().Register(mock.Anything).Once()
+	mockQueue.EXPECT().Register(mock.Anything).Twice()
 
 	app := NewApplication(mockQueue)
 
-	var called bool
-	assert.NoError(t, app.Listen(event.On(event.Name("user.created"), &recordingListener{signature: "panicking", panics: true})))
-	assert.NoError(t, app.Listen(event.OnFunc(event.Name("user.created"), func(evt any, args ...any) error { called = true; return nil })))
+	next := &recordingListener{signature: "next"}
+	assert.NoError(t, app.Listen(event.OnName("user.created", &recordingListener{signature: "panicking", panics: true})))
+	assert.NoError(t, app.Listen(event.OnName("user.created", next)))
 
-	result := app.Dispatch(event.Name("user.created"))
+	result := app.DispatchName("user.created")
 
 	// The panicking listener fails on its own, the next one still runs.
-	assert.True(t, called)
+	assert.Len(t, next.events, 1)
 	assert.True(t, result.Failed())
 	assert.EqualError(t, result.Error(), errors.EventListenerPanic.Args("user.created", "listener panicked").Error())
 }
@@ -192,10 +193,11 @@ func TestApplication_DispatchQueuedListener(t *testing.T) {
 	}
 
 	mockQueue.EXPECT().Register(mock.Anything).Once()
-	// The event name travels as the first queue argument, only scalars survive
-	// the queue boundary.
+	// The event name leads the payload, the serialized event follows it. A name
+	// dispatch carries no value, so the event slot stays empty.
 	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
 		{Type: "string", Value: "user.created"},
+		{Type: "string", Value: ""},
 		{Type: "string", Value: "goravel"},
 	}).Return(mockPendingJob).Once()
 	mockPendingJob.EXPECT().OnConnection("redis").Return(mockPendingJob).Once()
@@ -203,13 +205,61 @@ func TestApplication_DispatchQueuedListener(t *testing.T) {
 	mockPendingJob.EXPECT().Dispatch().Return(nil).Once()
 
 	app := NewApplication(mockQueue)
-	assert.NoError(t, app.Listen(event.On(event.Name("user.created"), listener)))
+	assert.NoError(t, app.Listen(event.OnName("user.created", listener)))
 
-	result := app.Dispatch(event.Name("user.created"), event.Arg{Type: "string", Value: "goravel"})
+	result := app.DispatchName("user.created", []event.Arg{{Type: "string", Value: "goravel"}})
 
 	assert.False(t, result.Failed())
 	// The listener was queued, not called in process.
 	assert.Nil(t, listener.events)
+}
+
+func TestApplication_DispatchQueuesAValueListenerWithTheSerializedEvent(t *testing.T) {
+	mockQueue := mocksqueue.NewQueue(t)
+	mockPendingJob := mocksqueue.NewPendingJob(t)
+
+	mockQueue.EXPECT().Register(mock.Anything).Once()
+	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
+		{Type: "string", Value: "github.com/goravel/framework/event.valueEvent"},
+		{Type: "string", Value: `{"ID":7}`},
+	}).Return(mockPendingJob).Once()
+	mockPendingJob.EXPECT().Dispatch().Return(nil).Once()
+
+	app := NewApplication(mockQueue)
+	assert.NoError(t, app.Listen(event.On(&valueEvent{}, &recordingListener{
+		signature: "queued",
+		options:   event.Queue{Enable: true},
+	})))
+
+	assert.False(t, app.Dispatch(&valueEvent{ID: 7}).Failed())
+}
+
+func TestApplication_DispatchGivesANameRegistrationTheName(t *testing.T) {
+	mockQueue := mocksqueue.NewQueue(t)
+	mockPendingJob := mocksqueue.NewPendingJob(t)
+
+	const name = "github.com/goravel/framework/event.valueEvent"
+
+	queued := &recordingListener{signature: "queued", options: event.Queue{Enable: true}}
+	inProcess := &recordingListener{signature: "sync"}
+
+	mockQueue.EXPECT().Register(mock.Anything).Twice()
+	// The registration named no value, so the payload carries no event for the
+	// worker to rebuild.
+	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
+		{Type: "string", Value: name},
+		{Type: "string", Value: ""},
+	}).Return(mockPendingJob).Once()
+	mockPendingJob.EXPECT().Dispatch().Return(nil).Once()
+
+	app := NewApplication(mockQueue)
+	assert.NoError(t, app.Listen(event.OnName(name, queued)))
+	assert.NoError(t, app.Listen(event.OnName(name, inProcess)))
+
+	assert.False(t, app.Dispatch(&valueEvent{ID: 7}).Failed())
+	// The value reaches neither path: the registration named no event.
+	assert.Equal(t, []any{name}, inProcess.events)
+	assert.Nil(t, queued.events)
 }
 
 func TestApplication_DispatchQueuedListenerError(t *testing.T) {
@@ -219,16 +269,17 @@ func TestApplication_DispatchQueuedListenerError(t *testing.T) {
 	mockQueue.EXPECT().Register(mock.Anything).Once()
 	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
 		{Type: "string", Value: "user.created"},
+		{Type: "string", Value: ""},
 	}).Return(mockPendingJob).Once()
 	mockPendingJob.EXPECT().Dispatch().Return(errors.New("queue error")).Once()
 
 	app := NewApplication(mockQueue)
-	assert.NoError(t, app.Listen(event.On(event.Name("user.created"), &recordingListener{
+	assert.NoError(t, app.Listen(event.OnName("user.created", &recordingListener{
 		signature: "queued",
 		options:   event.Queue{Enable: true},
 	})))
 
-	assert.EqualError(t, app.Dispatch(event.Name("user.created")).Error(), "queue error")
+	assert.EqualError(t, app.DispatchName("user.created").Error(), "queue error")
 }
 
 func TestApplication_DispatchSyncListenerSkipsTheQueue(t *testing.T) {
@@ -237,9 +288,9 @@ func TestApplication_DispatchSyncListenerSkipsTheQueue(t *testing.T) {
 
 	listener := &recordingListener{signature: "sync"}
 	app := NewApplication(mockQueue)
-	assert.NoError(t, app.Listen(event.On(event.Name("user.created"), listener)))
+	assert.NoError(t, app.Listen(event.OnName("user.created", listener)))
 
-	assert.False(t, app.Dispatch(event.Name("user.created"), event.Arg{Type: "string", Value: "goravel"}).Failed())
+	assert.False(t, app.DispatchName("user.created", []event.Arg{{Type: "string", Value: "goravel"}}).Failed())
 	assert.Equal(t, []any{"user.created"}, listener.events)
 	assert.Equal(t, [][]any{{"goravel"}}, listener.args)
 }
@@ -257,13 +308,16 @@ func TestApplication_DispatchListenerRegisteredThroughRegister(t *testing.T) {
 
 	// A listener registered through the deprecated Register is reached by
 	// Dispatch, and runs in process because it doesn't enable queueing.
-	assert.False(t, app.Dispatch(event.Of(&userCreated{}), event.Arg{Type: "string", Value: "goravel"}).Failed())
-	assert.Equal(t, []any{"github.com/goravel/framework/event.userCreated"}, listener.events)
+	assert.False(t, app.Dispatch(&userCreated{}, []event.Arg{{Type: "string", Value: "goravel"}}).Failed())
+	assert.Equal(t, []any{&userCreated{}}, listener.events)
 	assert.Equal(t, [][]any{{"goravel"}}, listener.args)
 }
 
 func TestApplication_DispatchConcurrently(t *testing.T) {
-	app := NewApplication(mocksqueue.NewQueue(t))
+	mockQueue := mocksqueue.NewQueue(t)
+	mockQueue.EXPECT().Register(mock.Anything).Times(10)
+
+	app := NewApplication(mockQueue)
 
 	var wg sync.WaitGroup
 	for i := 0; i < 10; i++ {
@@ -272,12 +326,15 @@ func TestApplication_DispatchConcurrently(t *testing.T) {
 		go func() {
 			defer wg.Done()
 
-			assert.NoError(t, app.Listen(event.OnFunc(event.Name("user.*"), func(evt any, args ...any) error { return nil })))
+			// The queue resolves a job by its signature, so each listener needs
+			// its own.
+			listener := &recordingListener{signature: strconv.Itoa(i)}
+			assert.NoError(t, app.Listen(event.OnName("user.*", listener)))
 		}()
 		go func() {
 			defer wg.Done()
 
-			app.Dispatch(event.Name("user.created"))
+			app.DispatchName("user.created")
 		}()
 	}
 
@@ -293,7 +350,7 @@ func TestApplication_DispatchAfterRegisterKeepsListenRegistrations(t *testing.T)
 	app := NewApplication(mockQueue)
 
 	var closureCalls int
-	assert.NoError(t, app.Listen(event.OnFunc(event.Of(&userCreated{}), func(evt any, args ...any) error {
+	assert.NoError(t, app.Listen(event.Func(&userCreated{}, func(evt any, args ...any) error {
 		closureCalls++
 
 		return nil
@@ -304,7 +361,7 @@ func TestApplication_DispatchAfterRegisterKeepsListenRegistrations(t *testing.T)
 	app.Register(map[event.Event][]event.Listener{&userCreated{}: {legacy}})
 	app.Register(map[event.Event][]event.Listener{&userCreated{}: {legacy}})
 
-	assert.False(t, app.Dispatch(event.Of(&userCreated{})).Failed())
+	assert.False(t, app.Dispatch(&userCreated{}, nil).Failed())
 	assert.Equal(t, 1, closureCalls)
 	assert.Len(t, app.listeners["github.com/goravel/framework/event.userCreated"], 2)
 }
@@ -313,7 +370,7 @@ func TestApplication_DispatchRunsEventHandleOnce(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
 	var received []any
-	assert.NoError(t, app.Listen(event.OnFunc(event.Of(&transformingEvent{}), func(evt any, args ...any) error {
+	assert.NoError(t, app.Listen(event.Func(&transformingEvent{}, func(evt any, args ...any) error {
 		received = args
 
 		return nil
@@ -321,7 +378,7 @@ func TestApplication_DispatchRunsEventHandleOnce(t *testing.T) {
 
 	// The event prepares the payload before the listeners see it, exactly as the
 	// deprecated Task has always done.
-	result := app.Dispatch(event.Of(&transformingEvent{}), event.Arg{Type: "string", Value: "goravel"})
+	result := app.Dispatch(&transformingEvent{}, []event.Arg{{Type: "string", Value: "goravel"}})
 
 	assert.False(t, result.Failed())
 	assert.Equal(t, []any{"goravel!"}, received)
@@ -331,13 +388,13 @@ func TestApplication_DispatchEventHandleErrorShortCircuits(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
 	var called bool
-	assert.NoError(t, app.Listen(event.OnFunc(event.Of(&TestEventHandleError{}), func(evt any, args ...any) error {
+	assert.NoError(t, app.Listen(event.Func(&TestEventHandleError{}, func(evt any, args ...any) error {
 		called = true
 
 		return nil
 	})))
 
-	result := app.Dispatch(event.Of(&TestEventHandleError{}))
+	result := app.Dispatch(&TestEventHandleError{}, nil)
 
 	assert.False(t, called, "listeners must not run on a partial payload")
 	assert.True(t, result.Failed())
@@ -348,7 +405,7 @@ func TestApplication_DispatchWithoutListenersSkipsEventHandle(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
 	// TestEventHandleError always fails, a no-op dispatch must not run it.
-	assert.False(t, app.Dispatch(event.Of(&TestEventHandleError{})).Failed())
+	assert.False(t, app.Dispatch(&TestEventHandleError{}, nil).Failed())
 }
 
 func TestApplication_DispatchWildcardOrderIsRegistrationOrder(t *testing.T) {
@@ -356,35 +413,126 @@ func TestApplication_DispatchWildcardOrderIsRegistrationOrder(t *testing.T) {
 
 	var order []string
 	listen := func(pattern, name string) {
-		assert.NoError(t, app.Listen(event.OnFunc(event.Name(pattern), func(evt any, args ...any) error {
+		l, err := newFuncListener(func(evt any, args ...any) error {
 			order = append(order, name)
 
 			return nil
-		})))
+		}, nil)
+		assert.NoError(t, err)
+		assert.NoError(t, app.addListener(pattern, l))
 	}
 
 	listen("user.*", "A")
 	listen("*.created", "B")
 	listen("user.*", "C")
 
-	assert.False(t, app.Dispatch(event.Name("user.created")).Failed())
+	assert.False(t, app.DispatchName("user.created").Failed())
 	assert.Equal(t, []string{"A", "B", "C"}, order, "listeners must fire in registration order")
 }
 
 func TestQueueJobRecoversFromPanic(t *testing.T) {
 	// A panic in a queue worker must fail the job, not take the process down.
-	job := newQueueJob(&recordingListener{signature: "panicking", panics: true})
+	job := newQueueJob(&recordingListener{signature: "panicking", panics: true}, nil, newEventTypeRegistry())
 
-	err := job.Handle("user.created")
+	err := job.Handle("user.created", "")
 
 	assert.EqualError(t, err, errors.EventListenerPanic.Args("panicking", "listener panicked").Error())
 }
 
 func TestQueueJobRejectsANonStringEvent(t *testing.T) {
-	job := newQueueJob(&recordingListener{signature: "queued"})
+	job := newQueueJob(&recordingListener{signature: "queued"}, nil, newEventTypeRegistry())
 
 	assert.EqualError(t, job.Handle(), errors.EventQueueMissingEvent.Args("queued").Error())
 	assert.EqualError(t, job.Handle(42), errors.EventQueueMissingEvent.Args("queued").Error())
+}
+
+func TestQueueJobRejectsACorruptEvent(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload any
+		reason  string
+	}{
+		{name: "EventSlotIsNotAString", payload: 42, reason: "the event slot is not a string"},
+		{name: "EventTypeIsNotRegistered", payload: `{"ID":7}`, reason: "the event type is not registered"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			job := newQueueJob(&recordingListener{signature: "queued"}, nil, newEventTypeRegistry())
+
+			err := job.Handle("github.com/goravel/framework/event.valueEvent", test.payload)
+
+			assert.EqualError(t, err, errors.EventQueueCorruptEvent.Args("queued", test.reason).Error())
+		})
+	}
+}
+
+func TestQueueJobRebuildsTheEvent(t *testing.T) {
+	tests := []struct {
+		name  string
+		bound event.Event
+		want  any
+	}{
+		{name: "Pointer", bound: &valueEvent{}, want: &valueEvent{ID: 7}},
+		{name: "Value", bound: valueReceiverEvent{}, want: valueReceiverEvent{ID: 7}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			eventName, err := getEventName(test.bound)
+			assert.NoError(t, err)
+
+			listener := &recordingListener{signature: "queued"}
+			job := newQueueJob(listener, test.bound, newEventTypeRegistry())
+
+			assert.NoError(t, job.Handle(eventName, `{"ID":7}`))
+			assert.Equal(t, []any{test.want}, listener.events)
+		})
+	}
+}
+
+// valueEvent carries an exported field, so a queue round trip is visible.
+type valueEvent struct {
+	ID int
+}
+
+func (r *valueEvent) Handle(args []event.Arg) ([]event.Arg, error) {
+	return args, nil
+}
+
+// valueReceiverEvent is registered as a value, so the worker must hand back a
+// value rather than a pointer.
+type valueReceiverEvent struct {
+	ID int
+}
+
+func (r valueReceiverEvent) Handle(args []event.Arg) ([]event.Arg, error) {
+	return args, nil
+}
+
+// chanEvent carries a field the JSON encoder refuses, so it can not be queued.
+type chanEvent struct {
+	Ch chan int
+}
+
+func (r *chanEvent) Handle(args []event.Arg) ([]event.Arg, error) {
+	return args, nil
+}
+
+func TestApplication_DispatchRejectsAnEventTheQueueCanNotCopy(t *testing.T) {
+	mockQueue := mocksqueue.NewQueue(t)
+	mockQueue.EXPECT().Register(mock.Anything).Once()
+
+	app := NewApplication(mockQueue)
+	assert.NoError(t, app.Listen(event.On(&chanEvent{}, &recordingListener{
+		signature: "queued",
+		options:   event.Queue{Enable: true},
+	})))
+
+	result := app.Dispatch(&chanEvent{Ch: make(chan int)})
+
+	assert.True(t, result.Failed())
+	assert.ErrorIs(t, result.Error(), errors.EventQueueEventNotJSON)
 }
 
 type panickingEvent struct{}
@@ -397,7 +545,7 @@ func TestApplication_DispatchRecoversFromAPanickingEvent(t *testing.T) {
 	app := NewApplication(mocksqueue.NewQueue(t))
 
 	var called bool
-	assert.NoError(t, app.Listen(event.OnFunc(event.Of(&panickingEvent{}), func(evt any, args ...any) error {
+	assert.NoError(t, app.Listen(event.Func(&panickingEvent{}, func(evt any, args ...any) error {
 		called = true
 
 		return nil
@@ -406,7 +554,7 @@ func TestApplication_DispatchRecoversFromAPanickingEvent(t *testing.T) {
 	name, err := getEventName(&panickingEvent{})
 	assert.NoError(t, err)
 
-	result := app.Dispatch(event.Of(&panickingEvent{}))
+	result := app.Dispatch(&panickingEvent{}, nil)
 
 	assert.False(t, called, "listeners must not run on a payload that was never prepared")
 	assert.True(t, result.Failed())
@@ -429,7 +577,7 @@ func TestApplication_JobReachesListenersRegisteredThroughListen(t *testing.T) {
 
 	listener := &recordingListener{signature: "listened"}
 	app := NewApplication(mockQueue)
-	assert.NoError(t, app.Listen(event.On(event.Of(&userCreated{}), listener)))
+	assert.NoError(t, app.Listen(event.On(&userCreated{}, listener)))
 
 	// Job used to look its listeners up in the map Register writes, so a listener
 	// added through Listen was invisible to it.
@@ -468,6 +616,7 @@ func TestApplication_DispatchQueuesAListenerRegisteredThroughRegister(t *testing
 	mockQueue.EXPECT().Register(mock.Anything).Once()
 	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
 		{Type: "string", Value: name},
+		{Type: "string", Value: "{}"},
 		{Type: "string", Value: "goravel"},
 	}).Return(mockPendingJob).Once()
 	mockPendingJob.EXPECT().Dispatch().Return(nil).Once()
@@ -475,7 +624,7 @@ func TestApplication_DispatchQueuesAListenerRegisteredThroughRegister(t *testing
 	app := NewApplication(mockQueue)
 	app.Register(map[event.Event][]event.Listener{&userCreated{}: {listener}})
 
-	assert.False(t, app.Dispatch(event.Of(&userCreated{}), event.Arg{Type: "string", Value: "goravel"}).Failed())
+	assert.False(t, app.Dispatch(&userCreated{}, []event.Arg{{Type: "string", Value: "goravel"}}).Failed())
 	assert.Nil(t, listener.events, "the listener was queued, not run in process")
 }
 
@@ -485,17 +634,19 @@ func TestApplication_DispatchQueuesAWildcardListenerWithTheMatchedName(t *testin
 
 	mockQueue.EXPECT().Register(mock.Anything).Once()
 	// The pattern is what the listener was registered on, the queue must carry
-	// the name of the event that actually matched.
+	// the name of the event that actually matched. A wildcard matches names, so
+	// its event slot stays empty.
 	mockQueue.EXPECT().Job(mock.Anything, []queue.Arg{
 		{Type: "string", Value: "user.created"},
+		{Type: "string", Value: ""},
 	}).Return(mockPendingJob).Once()
 	mockPendingJob.EXPECT().Dispatch().Return(nil).Once()
 
 	app := NewApplication(mockQueue)
-	assert.NoError(t, app.Listen(event.On(event.Name("user.*"), &recordingListener{
+	assert.NoError(t, app.Listen(event.OnName("user.*", &recordingListener{
 		signature: "audit",
 		options:   event.Queue{Enable: true},
 	})))
 
-	assert.False(t, app.Dispatch(event.Name("user.created")).Failed())
+	assert.False(t, app.DispatchName("user.created").Failed())
 }

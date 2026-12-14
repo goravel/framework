@@ -110,7 +110,7 @@ func TestApplication_RegisterDoesNotOverwriteAnotherListenersQueueClaim(t *testi
 	mockQueue.EXPECT().Register([]queue.Job(nil)).Once()
 
 	app := NewApplication(mockQueue)
-	assert.NoError(t, app.Listen(event.On(event.Name("user.created"), first)))
+	assert.NoError(t, app.Listen(event.OnName("user.created", first)))
 	claimed := app.registered["sig"]
 
 	app.Register(map[event.Event][]event.Listener{
@@ -118,8 +118,8 @@ func TestApplication_RegisterDoesNotOverwriteAnotherListenersQueueClaim(t *testi
 	})
 
 	assert.Equal(t, claimed, app.registered["sig"])
-	assert.False(t, app.Dispatch(event.Of(&userUpdated{})).Failed())
-	assert.Equal(t, []any{"github.com/goravel/framework/event.userUpdated"}, second.events)
+	assert.False(t, app.Dispatch(&userUpdated{}, nil).Failed())
+	assert.Equal(t, []any{&userUpdated{}}, second.events)
 }
 
 func TestApplication_RegisterThenListenWithTheSameListenerRegistersTheJobOnce(t *testing.T) {
@@ -135,7 +135,7 @@ func TestApplication_RegisterThenListenWithTheSameListenerRegistersTheJobOnce(t 
 		&userCreated{}: {listener},
 	})
 
-	assert.NoError(t, app.Listen(event.On(event.Name("user.updated"), listener)))
+	assert.NoError(t, app.Listen(event.OnName("user.updated", listener)))
 	assert.Equal(t, listenerIdentity(listener), app.registered["sig"])
 	assert.Len(t, app.listeners["user.updated"], 1)
 }
