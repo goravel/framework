@@ -235,7 +235,7 @@ func (s *String) Excerpt(phrase string, options ...ExcerptOption) *String {
 			return s.Append(omission)
 		}).String()
 
-	s.value = Of(Substr(start, max(len(start)-radius, 0), radius)).LTrim("").
+	s.value = Of(Substr(start, max(utf8.RuneCountInString(start)-radius, 0), radius)).LTrim("").
 		Unless(func(s *String) bool {
 			return s.Exactly(start)
 		}, func(s *String) *String {
@@ -568,7 +568,7 @@ func (s *String) Repeat(times int) *String {
 func (s *String) Replace(search string, replace string, caseSensitive ...bool) *String {
 	caseSensitive = append(caseSensitive, true)
 	if len(caseSensitive) > 0 && !caseSensitive[0] {
-		s.value = regexp.MustCompile("(?i)"+regexp.QuoteMeta(search)).ReplaceAllString(s.value, replace)
+		s.value = regexp.MustCompile("(?i)"+regexp.QuoteMeta(search)).ReplaceAllLiteralString(s.value, replace)
 		return s
 	}
 	s.value = strings.ReplaceAll(s.value, search, replace)
@@ -684,7 +684,7 @@ func (s *String) Split(pattern string, limit ...int) []string {
 // Squish returns the String instance with consecutive whitespace characters collapsed into a single space.
 func (s *String) Squish() *String {
 	leadWhitespace := regexp.MustCompile(`^[\s\p{Zs}]+|[\s\p{Zs}]+$`)
-	insideWhitespace := regexp.MustCompile(`[\s\p{Zs}]{2,}`)
+	insideWhitespace := regexp.MustCompile(`[\s\p{Zs}]+`)
 	s.value = leadWhitespace.ReplaceAllString(s.value, "")
 	s.value = insideWhitespace.ReplaceAllString(s.value, " ")
 	return s

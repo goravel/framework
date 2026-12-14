@@ -98,7 +98,7 @@ func (r *Wrap) JsonPathAttributes(path []string, quoter ...string) []string {
 			return quoter[0] + v + quoter[0]
 		}
 
-		return r.Quote(v)
+		return r.Quote(escapeQuoteRegex.ReplaceAllString(v, "''"))
 	}
 
 	var result []string
