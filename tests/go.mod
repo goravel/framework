@@ -7,7 +7,7 @@ toolchain go1.27.0
 godebug x509negativeserial=1
 
 require (
-	github.com/brianvoe/gofakeit/v7 v7.18.11
+	github.com/brianvoe/gofakeit/v7 v7.18.12
 	github.com/google/uuid v1.6.0
 	github.com/goravel/framework v1.18.1
 	github.com/goravel/mysql v1.18.0
