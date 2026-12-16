@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/goforj/godump"
+	"goforj.dev/godump"
 )
 
 var (

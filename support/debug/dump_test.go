@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/goforj/godump"
 	"github.com/stretchr/testify/assert"
+	"goforj.dev/godump"
 )
 
 type info struct {
