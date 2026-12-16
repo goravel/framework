@@ -14,7 +14,6 @@ require (
 	github.com/dromara/carbon/v2 v2.6.17
 	github.com/gabriel-vasile/mimetype v1.4.16
 	github.com/go-viper/mapstructure/v2 v2.5.0
-	github.com/goforj/godump v1.11.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/gookit/color v1.6.3
@@ -48,9 +47,10 @@ require (
 	go.opentelemetry.io/otel/sdk/log v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
+	goforj.dev/godump v1.11.0
 	golang.org/x/crypto v0.62.0
 	golang.org/x/exp v0.0.0-20261214193729-c46b427933ef
-	google.golang.org/grpc effe5c6a278e
+	google.golang.org/grpc v1.87.0-dev.0.20261215084153-effe5c6a278e
 	google.golang.org/protobuf v1.36.12
 	gorm.io/gorm v1.31.2
 	gorm.io/plugin/dbresolver v1.6.2
@@ -110,7 +110,7 @@ require (
 	github.com/jinzhu/now v1.1.5 // indirect
 	github.com/lann/builder v0.0.0-20180802200727-47ae307949d0 // indirect
 	github.com/lann/ps v0.0.0-20150810152359-62de8c46ede0 // indirect
-	github.com/lithammer/fuzzysearch v1.1.8 // indirect
+	github.com/lithammer/fuzzysearch v1.1.9 // indirect
 	github.com/lucasb-eyer/go-colorful v1.3.0 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/mattn/go-localereader v0.0.1 // indirect
@@ -129,11 +129,11 @@ require (
 	github.com/subosito/gotenv v1.6.0 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 	github.com/xrash/smetrics v0.0.0-20261013231157-39c47d93efba
-	golang.org/x/mod v0.43.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/mod v0.44.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0
-	golang.org/x/term v0.48.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/text v0.45.0
 	golang.org/x/tools v0.54.0
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect

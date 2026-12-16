@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/goforj/godump"
+	"goforj.dev/godump"
 	"github.com/stretchr/testify/assert"
 )
 
