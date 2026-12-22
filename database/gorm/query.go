@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -38,6 +39,9 @@ const Associations = clause.Associations
 // cursorBufferSize is the number of rows Cursor keeps buffered. Buffering lets the producer read the next
 // rows while the consumer scans the current one, instead of handing over one row at a time.
 const cursorBufferSize = 64
+
+// eachChunkSize is the number of rows fetched per query by Each, the same default as Laravel's each.
+const eachChunkSize = 1000
 
 type Query struct {
 	config            config.Config
@@ -126,6 +130,52 @@ func (r *Query) BeginTransaction() (contractsorm.Query, error) {
 	}
 
 	return r.new(tx), nil
+}
+
+func (r *Query) Chunk(size uint64, callback func(rows []contractsdb.Row) error) error {
+	if size == 0 {
+		return errors.DatabaseInvalidChunkSize.Args(size)
+	}
+
+	offset := 0
+	if r.conditions.offset != nil {
+		offset = *r.conditions.offset
+	}
+
+	fetched := 0
+	for {
+		limit := r.chunkLimit(size, fetched)
+		if limit == 0 {
+			return nil
+		}
+
+		rows, err := r.Offset(offset + fetched).Limit(limit).(*Query).cursorRows()
+		if err != nil {
+			return err
+		}
+
+		if len(rows) == 0 {
+			return nil
+		}
+
+		if err := callback(rows); err != nil {
+			return err
+		}
+
+		if len(rows) < limit {
+			return nil
+		}
+
+		fetched += limit
+	}
+}
+
+func (r *Query) ChunkByID(size uint64, callback func(rows []contractsdb.Row) error, column ...string) error {
+	return r.chunkByID(size, callback, false, column...)
+}
+
+func (r *Query) ChunkByIDDesc(size uint64, callback func(rows []contractsdb.Row) error, column ...string) error {
+	return r.chunkByID(size, callback, true, column...)
 }
 
 func (r *Query) Commit() error {
@@ -296,6 +346,18 @@ func (r *Query) DoesntExist() (bool, error) {
 
 func (r *Query) Driver() string {
 	return r.dbConfig.Driver
+}
+
+func (r *Query) Each(callback func(row contractsdb.Row) error) error {
+	return r.Chunk(eachChunkSize, func(rows []contractsdb.Row) error {
+		for _, row := range rows {
+			if err := callback(row); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
 }
 
 func (r *Query) Exec(sql string, values ...any) (*contractsdb.Result, error) {
@@ -1874,6 +1936,92 @@ func (r *Query) buildWithTrashed(db *gormio.DB) *gormio.DB {
 	return db
 }
 
+// chunkByID fetches each chunk by comparing the column with its value in the last row of the previous chunk.
+func (r *Query) chunkByID(size uint64, callback func(rows []contractsdb.Row) error, desc bool, column ...string) error {
+	if size == 0 {
+		return errors.DatabaseInvalidChunkSize.Args(size)
+	}
+
+	name, direction := "id", "ASC"
+	if len(column) > 0 {
+		name = column[0]
+	}
+	if desc {
+		direction = "DESC"
+	}
+
+	// The last row only has the last value of the column when nothing else is sorted first.
+	conditions := r.conditions
+	conditions.order = nil
+	query := r.setConditions(conditions).OrderBy(name, direction)
+
+	// The next chunks start after the last value, so the offset only applies to the first one.
+	conditions.offset = nil
+	// Group the conditions, otherwise "a OR b AND id > ?" matches the rows of the previous chunks again.
+	if where := conditions.where; len(where) > 0 {
+		conditions.where = []contractsdriver.Where{{
+			Query: func(query contractsorm.Query) contractsorm.Query {
+				group := query.(*Query)
+				groupConditions := group.conditions
+				groupConditions.where = where
+
+				return group.setConditions(groupConditions)
+			},
+		}}
+	}
+	base := r.setConditions(conditions)
+
+	fetched := 0
+	for {
+		limit := r.chunkLimit(size, fetched)
+		if limit == 0 {
+			return nil
+		}
+
+		rows, err := query.Limit(limit).(*Query).cursorRows()
+		if err != nil {
+			return err
+		}
+
+		if len(rows) == 0 {
+			return nil
+		}
+
+		lastID := utils.ColumnValue(rows[len(rows)-1].(*Row).row, name)
+
+		if err := callback(rows); err != nil {
+			return err
+		}
+
+		if len(rows) < limit {
+			return nil
+		}
+
+		if lastID == nil {
+			return errors.DatabaseChunkColumnNotFound.Args(name)
+		}
+
+		fetched += limit
+
+		var after any = clause.Gt{Column: clause.Column{Name: name}, Value: lastID}
+		if desc {
+			after = clause.Lt{Column: clause.Column{Name: name}, Value: lastID}
+		}
+		query = base.Where(after).OrderBy(name, direction)
+	}
+}
+
+// chunkLimit returns the number of rows to fetch for the next chunk, so the chunks together respect the limit
+// of the query.
+func (r *Query) chunkLimit(size uint64, fetched int) int {
+	limit := int(min(size, math.MaxInt))
+	if r.conditions.limit != nil && *r.conditions.limit >= 0 {
+		limit = min(limit, *r.conditions.limit-fetched)
+	}
+
+	return limit
+}
+
 func (r *Query) clearConditions() {
 	r.conditions = Conditions{}
 }
@@ -1958,6 +2106,19 @@ func (r *Query) event(event contractsorm.EventType, model, dest any) error {
 	}
 
 	return nil
+}
+
+// cursorRows runs the query and returns all its rows.
+func (r *Query) cursorRows() ([]contractsdb.Row, error) {
+	var rows []contractsdb.Row
+	for row := range r.Cursor() {
+		if err := row.Err(); err != nil {
+			return nil, err
+		}
+		rows = append(rows, row)
+	}
+
+	return rows, nil
 }
 
 func (r *Query) deleting(dest any) error {

@@ -41,6 +41,12 @@ type Tx interface {
 type Query interface {
 	// Chunk chunks the query into smaller chunks.
 	Chunk(size uint64, callback func(rows []Row) error) error
+	// ChunkByID chunks the query by comparing the column, "id" by default, with its last value instead of using
+	// an offset, so the callback can safely update or delete the rows it receives. The column must be unique and
+	// selected. The results are always ordered by the column, any other order is ignored.
+	ChunkByID(size uint64, callback func(rows []Row) error, column ...string) error
+	// ChunkByIDDesc is the same as ChunkByID, but in descending order.
+	ChunkByIDDesc(size uint64, callback func(rows []Row) error, column ...string) error
 	// Count retrieves the "count" result of the query.
 	Count() (int64, error)
 	// CrossJoin specifies CROSS JOIN conditions for the query.

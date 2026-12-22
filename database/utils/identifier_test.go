@@ -41,6 +41,17 @@ func TestIsPlainIdentifier(t *testing.T) {
 	}
 }
 
+func TestColumnValue(t *testing.T) {
+	row := map[string]any{"id": 1, "Name": "goravel", "empty": nil}
+
+	assert.Equal(t, 1, ColumnValue(row, "id"))
+	assert.Equal(t, 1, ColumnValue(row, "users.id"))
+	assert.Equal(t, 1, ColumnValue(row, "public.users.id"))
+	assert.Equal(t, "goravel", ColumnValue(row, "name"))
+	assert.Nil(t, ColumnValue(row, "empty"))
+	assert.Nil(t, ColumnValue(row, "missing"))
+}
+
 func TestIsJsonSelector(t *testing.T) {
 	tests := []struct {
 		name     string

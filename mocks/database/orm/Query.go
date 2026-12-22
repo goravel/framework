@@ -235,6 +235,177 @@ func (_c *Query_BeginTransaction_Call) RunAndReturn(run func() (orm.Query, error
 	return _c
 }
 
+// Chunk provides a mock function with given fields: size, callback
+func (_m *Query) Chunk(size uint64, callback func([]db.Row) error) error {
+	ret := _m.Called(size, callback)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Chunk")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(uint64, func([]db.Row) error) error); ok {
+		r0 = rf(size, callback)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// Query_Chunk_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Chunk'
+type Query_Chunk_Call struct {
+	*mock.Call
+}
+
+// Chunk is a helper method to define mock.On call
+//   - size uint64
+//   - callback func([]db.Row) error
+func (_e *Query_Expecter) Chunk(size interface{}, callback interface{}) *Query_Chunk_Call {
+	return &Query_Chunk_Call{Call: _e.mock.On("Chunk", size, callback)}
+}
+
+func (_c *Query_Chunk_Call) Run(run func(size uint64, callback func([]db.Row) error)) *Query_Chunk_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(uint64), args[1].(func([]db.Row) error))
+	})
+	return _c
+}
+
+func (_c *Query_Chunk_Call) Return(_a0 error) *Query_Chunk_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *Query_Chunk_Call) RunAndReturn(run func(uint64, func([]db.Row) error) error) *Query_Chunk_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ChunkByID provides a mock function with given fields: size, callback, column
+func (_m *Query) ChunkByID(size uint64, callback func([]db.Row) error, column ...string) error {
+	_va := make([]interface{}, len(column))
+	for _i := range column {
+		_va[_i] = column[_i]
+	}
+	var _ca []interface{}
+	_ca = append(_ca, size, callback)
+	_ca = append(_ca, _va...)
+	ret := _m.Called(_ca...)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ChunkByID")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(uint64, func([]db.Row) error, ...string) error); ok {
+		r0 = rf(size, callback, column...)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// Query_ChunkByID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ChunkByID'
+type Query_ChunkByID_Call struct {
+	*mock.Call
+}
+
+// ChunkByID is a helper method to define mock.On call
+//   - size uint64
+//   - callback func([]db.Row) error
+//   - column ...string
+func (_e *Query_Expecter) ChunkByID(size interface{}, callback interface{}, column ...interface{}) *Query_ChunkByID_Call {
+	return &Query_ChunkByID_Call{Call: _e.mock.On("ChunkByID",
+		append([]interface{}{size, callback}, column...)...)}
+}
+
+func (_c *Query_ChunkByID_Call) Run(run func(size uint64, callback func([]db.Row) error, column ...string)) *Query_ChunkByID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		variadicArgs := make([]string, len(args)-2)
+		for i, a := range args[2:] {
+			if a != nil {
+				variadicArgs[i] = a.(string)
+			}
+		}
+		run(args[0].(uint64), args[1].(func([]db.Row) error), variadicArgs...)
+	})
+	return _c
+}
+
+func (_c *Query_ChunkByID_Call) Return(_a0 error) *Query_ChunkByID_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *Query_ChunkByID_Call) RunAndReturn(run func(uint64, func([]db.Row) error, ...string) error) *Query_ChunkByID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ChunkByIDDesc provides a mock function with given fields: size, callback, column
+func (_m *Query) ChunkByIDDesc(size uint64, callback func([]db.Row) error, column ...string) error {
+	_va := make([]interface{}, len(column))
+	for _i := range column {
+		_va[_i] = column[_i]
+	}
+	var _ca []interface{}
+	_ca = append(_ca, size, callback)
+	_ca = append(_ca, _va...)
+	ret := _m.Called(_ca...)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ChunkByIDDesc")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(uint64, func([]db.Row) error, ...string) error); ok {
+		r0 = rf(size, callback, column...)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// Query_ChunkByIDDesc_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ChunkByIDDesc'
+type Query_ChunkByIDDesc_Call struct {
+	*mock.Call
+}
+
+// ChunkByIDDesc is a helper method to define mock.On call
+//   - size uint64
+//   - callback func([]db.Row) error
+//   - column ...string
+func (_e *Query_Expecter) ChunkByIDDesc(size interface{}, callback interface{}, column ...interface{}) *Query_ChunkByIDDesc_Call {
+	return &Query_ChunkByIDDesc_Call{Call: _e.mock.On("ChunkByIDDesc",
+		append([]interface{}{size, callback}, column...)...)}
+}
+
+func (_c *Query_ChunkByIDDesc_Call) Run(run func(size uint64, callback func([]db.Row) error, column ...string)) *Query_ChunkByIDDesc_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		variadicArgs := make([]string, len(args)-2)
+		for i, a := range args[2:] {
+			if a != nil {
+				variadicArgs[i] = a.(string)
+			}
+		}
+		run(args[0].(uint64), args[1].(func([]db.Row) error), variadicArgs...)
+	})
+	return _c
+}
+
+func (_c *Query_ChunkByIDDesc_Call) Return(_a0 error) *Query_ChunkByIDDesc_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *Query_ChunkByIDDesc_Call) RunAndReturn(run func(uint64, func([]db.Row) error, ...string) error) *Query_ChunkByIDDesc_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Commit provides a mock function with no fields
 func (_m *Query) Commit() error {
 	ret := _m.Called()
@@ -924,6 +1095,52 @@ func (_c *Query_Driver_Call) Return(_a0 string) *Query_Driver_Call {
 }
 
 func (_c *Query_Driver_Call) RunAndReturn(run func() string) *Query_Driver_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Each provides a mock function with given fields: callback
+func (_m *Query) Each(callback func(db.Row) error) error {
+	ret := _m.Called(callback)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Each")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(func(db.Row) error) error); ok {
+		r0 = rf(callback)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// Query_Each_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Each'
+type Query_Each_Call struct {
+	*mock.Call
+}
+
+// Each is a helper method to define mock.On call
+//   - callback func(db.Row) error
+func (_e *Query_Expecter) Each(callback interface{}) *Query_Each_Call {
+	return &Query_Each_Call{Call: _e.mock.On("Each", callback)}
+}
+
+func (_c *Query_Each_Call) Run(run func(callback func(db.Row) error)) *Query_Each_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(func(db.Row) error))
+	})
+	return _c
+}
+
+func (_c *Query_Each_Call) Return(_a0 error) *Query_Each_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *Query_Each_Call) RunAndReturn(run func(func(db.Row) error) error) *Query_Each_Call {
 	_c.Call.Return(run)
 	return _c
 }

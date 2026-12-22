@@ -130,6 +130,112 @@ func (s *DBTestSuite) TestChunk() {
 	}
 }
 
+func (s *DBTestSuite) TestChunkByID() {
+	for driver, query := range s.queries {
+		s.Run(driver, func() {
+			_, err := query.DB().Table("products").Insert([]Product{
+				{Name: "chunk_by_id_product1"},
+				{Name: "chunk_by_id_product2"},
+				{Name: "chunk_by_id_product3"},
+			})
+			s.NoError(err)
+
+			products := query.DB().Table("products")
+			names := func(chunk func(uint64, func([]db.Row) error, ...string) error, size uint64, column ...string) ([][]string, error) {
+				var chunks [][]string
+				err := chunk(size, func(rows []db.Row) error {
+					var names []string
+					for _, row := range rows {
+						var product Product
+						s.NoError(row.Scan(&product))
+						names = append(names, product.Name)
+					}
+					chunks = append(chunks, names)
+
+					return nil
+				}, column...)
+
+				return chunks, err
+			}
+
+			s.Run("ascending", func() {
+				chunks, err := names(products.ChunkByID, 2)
+				s.NoError(err)
+				s.Equal([][]string{{"chunk_by_id_product1", "chunk_by_id_product2"}, {"chunk_by_id_product3"}}, chunks)
+			})
+
+			s.Run("descending", func() {
+				chunks, err := names(products.ChunkByIDDesc, 2)
+				s.NoError(err)
+				s.Equal([][]string{{"chunk_by_id_product3", "chunk_by_id_product2"}, {"chunk_by_id_product1"}}, chunks)
+			})
+
+			s.Run("respects offset and limit", func() {
+				chunks, err := names(products.Offset(1).Limit(2).ChunkByID, 1)
+				s.NoError(err)
+				s.Equal([][]string{{"chunk_by_id_product2"}, {"chunk_by_id_product3"}}, chunks)
+			})
+
+			s.Run("ignores other orders and groups or conditions", func() {
+				chunks, err := names(products.Where("name", "chunk_by_id_product1").OrWhereLike("name", "chunk_by_id%").OrderByDesc("name").ChunkByID, 2)
+				s.NoError(err)
+				s.Equal([][]string{{"chunk_by_id_product1", "chunk_by_id_product2"}, {"chunk_by_id_product3"}}, chunks)
+			})
+
+			s.Run("custom column", func() {
+				chunks, err := names(products.ChunkByIDDesc, 2, "products.name")
+				s.NoError(err)
+				s.Equal([][]string{{"chunk_by_id_product3", "chunk_by_id_product2"}, {"chunk_by_id_product1"}}, chunks)
+			})
+
+			s.Run("the column is not selected", func() {
+				_, err := names(products.Select("name").ChunkByID, 2)
+				s.ErrorIs(err, errors.DatabaseChunkColumnNotFound)
+			})
+
+			s.Run("invalid column", func() {
+				_, err := names(products.ChunkByID, 2, "LOWER(name)")
+				s.ErrorIs(err, errors.DatabaseInvalidOrderByColumn)
+			})
+
+			s.Run("invalid size", func() {
+				_, err := names(products.ChunkByID, 0)
+				s.ErrorIs(err, errors.DatabaseInvalidChunkSize)
+			})
+
+			s.Run("returns the error of the query", func() {
+				_, err := names(query.DB().Table("not_exist").ChunkByID, 2)
+				s.Error(err)
+			})
+
+			s.Run("stops when the callback returns an error", func() {
+				err := products.ChunkByID(2, func(rows []db.Row) error {
+					return assert.AnError
+				})
+				s.Equal(assert.AnError, err)
+			})
+
+			// Last, because it deletes the rows.
+			s.Run("the callback can delete the rows", func() {
+				var count int
+				err := products.ChunkByID(2, func(rows []db.Row) error {
+					for _, row := range rows {
+						var product Product
+						s.NoError(row.Scan(&product))
+						_, err := query.DB().Table("products").Where("id", product.ID).Delete()
+						s.NoError(err)
+						count++
+					}
+
+					return nil
+				})
+				s.NoError(err)
+				s.Equal(3, count)
+			})
+		})
+	}
+}
+
 func (s *DBTestSuite) TestCrossJoin() {
 	for driver, query := range s.queries {
 		s.Run(driver, func() {

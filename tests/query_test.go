@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/goravel/framework/contracts/database/db"
 	contractsorm "github.com/goravel/framework/contracts/database/orm"
 	databasedb "github.com/goravel/framework/database/db"
 	"github.com/goravel/framework/database/orm"
@@ -606,6 +607,181 @@ func (s *QueryTestSuite) TestCrossJoin() {
 			s.Contains(result, Result{UserName: "cross_join_user1", AddressName: "cross_join_address2"})
 			s.Contains(result, Result{UserName: "cross_join_user2", AddressName: "cross_join_address1"})
 			s.Contains(result, Result{UserName: "cross_join_user2", AddressName: "cross_join_address2"})
+		})
+	}
+}
+
+func (s *QueryTestSuite) TestChunk() {
+	for driver, query := range s.queries {
+		s.Run(driver, func() {
+			s.createChunkUsers(query, "chunk_user", 5)
+			users := query.Query().Model(&User{}).Where("name", "chunk_user").OrderBy("id")
+
+			s.Run("splits the rows into chunks", func() {
+				chunks, err := chunkAvatars(users.Chunk, 2)
+				s.NoError(err)
+				s.Equal([][]string{{"1", "2"}, {"3", "4"}, {"5"}}, chunks)
+			})
+
+			s.Run("the query can be reused", func() {
+				chunks, err := chunkAvatars(users.Chunk, 5)
+				s.NoError(err)
+				s.Equal([][]string{{"1", "2", "3", "4", "5"}}, chunks)
+			})
+
+			s.Run("respects offset and limit", func() {
+				chunks, err := chunkAvatars(users.Offset(1).Limit(3).Chunk, 2)
+				s.NoError(err)
+				s.Equal([][]string{{"2", "3"}, {"4"}}, chunks)
+			})
+
+			s.Run("no rows", func() {
+				chunks, err := chunkAvatars(users.Where("avatar", "none").Chunk, 2)
+				s.NoError(err)
+				s.Empty(chunks)
+			})
+
+			s.Run("loads relations", func() {
+				var books int
+				err := users.With("Books").Chunk(2, func(rows []db.Row) error {
+					for _, row := range rows {
+						var user User
+						s.NoError(row.Scan(&user))
+						books += len(user.Books)
+					}
+
+					return nil
+				})
+				s.NoError(err)
+				s.Equal(5, books)
+			})
+
+			s.Run("stops when the callback returns an error", func() {
+				var count int
+				err := users.Chunk(2, func(rows []db.Row) error {
+					count++
+
+					return assert.AnError
+				})
+				s.Equal(assert.AnError, err)
+				s.Equal(1, count)
+			})
+
+			s.Run("invalid size", func() {
+				_, err := chunkAvatars(users.Chunk, 0)
+				s.ErrorIs(err, errors.DatabaseInvalidChunkSize)
+			})
+
+			s.Run("returns the error of the query", func() {
+				_, err := chunkAvatars(query.Query().Table("not_exist").Chunk, 2)
+				s.Error(err)
+			})
+		})
+	}
+}
+
+func (s *QueryTestSuite) TestChunkByID() {
+	for driver, query := range s.queries {
+		s.Run(driver, func() {
+			s.createChunkUsers(query, "chunk_by_id_user", 5)
+			users := query.Query().Model(&User{}).Where("name", "chunk_by_id_user")
+			chunkByID := func(query contractsorm.Query, column ...string) func(uint64, func([]db.Row) error) error {
+				return func(size uint64, callback func([]db.Row) error) error {
+					return query.ChunkByID(size, callback, column...)
+				}
+			}
+			chunkByIDDesc := func(query contractsorm.Query, column ...string) func(uint64, func([]db.Row) error) error {
+				return func(size uint64, callback func([]db.Row) error) error {
+					return query.ChunkByIDDesc(size, callback, column...)
+				}
+			}
+
+			s.Run("ascending", func() {
+				chunks, err := chunkAvatars(chunkByID(users), 2)
+				s.NoError(err)
+				s.Equal([][]string{{"1", "2"}, {"3", "4"}, {"5"}}, chunks)
+			})
+
+			s.Run("descending", func() {
+				chunks, err := chunkAvatars(chunkByIDDesc(users), 2)
+				s.NoError(err)
+				s.Equal([][]string{{"5", "4"}, {"3", "2"}, {"1"}}, chunks)
+			})
+
+			s.Run("respects offset and limit", func() {
+				chunks, err := chunkAvatars(chunkByID(users.Offset(1).Limit(3)), 2)
+				s.NoError(err)
+				s.Equal([][]string{{"2", "3"}, {"4"}}, chunks)
+			})
+
+			s.Run("ignores other orders", func() {
+				chunks, err := chunkAvatars(chunkByID(users.OrderByDesc("avatar")), 2)
+				s.NoError(err)
+				s.Equal([][]string{{"1", "2"}, {"3", "4"}, {"5"}}, chunks)
+			})
+
+			s.Run("custom column", func() {
+				chunks, err := chunkAvatars(chunkByIDDesc(users, "avatar"), 2)
+				s.NoError(err)
+				s.Equal([][]string{{"5", "4"}, {"3", "2"}, {"1"}}, chunks)
+			})
+
+			s.Run("table qualified column", func() {
+				chunks, err := chunkAvatars(chunkByID(users, "users.id"), 2)
+				s.NoError(err)
+				s.Equal([][]string{{"1", "2"}, {"3", "4"}, {"5"}}, chunks)
+			})
+
+			s.Run("groups or conditions", func() {
+				orUsers := query.Query().Model(&User{}).Where("avatar", "1").OrWhere("name", "chunk_by_id_user")
+				chunks, err := chunkAvatars(chunkByID(orUsers), 2)
+				s.NoError(err)
+				s.Equal([][]string{{"1", "2"}, {"3", "4"}, {"5"}}, chunks)
+			})
+
+			s.Run("the column is not selected", func() {
+				_, err := chunkAvatars(chunkByID(users.Select("avatar")), 2)
+				s.ErrorIs(err, errors.DatabaseChunkColumnNotFound)
+			})
+
+			s.Run("invalid column", func() {
+				_, err := chunkAvatars(chunkByID(users, "LOWER(name)"), 2)
+				s.ErrorIs(err, errors.DatabaseInvalidOrderByColumn)
+			})
+
+			s.Run("invalid size", func() {
+				_, err := chunkAvatars(chunkByID(users), 0)
+				s.ErrorIs(err, errors.DatabaseInvalidChunkSize)
+			})
+
+			s.Run("stops when the callback returns an error", func() {
+				var count int
+				err := users.ChunkByID(2, func(rows []db.Row) error {
+					count++
+
+					return assert.AnError
+				})
+				s.Equal(assert.AnError, err)
+				s.Equal(1, count)
+			})
+
+			// Last, because it changes the rows.
+			s.Run("the callback can update the rows that the query matches", func() {
+				var count int
+				err := users.ChunkByID(2, func(rows []db.Row) error {
+					for _, row := range rows {
+						var user User
+						s.NoError(row.Scan(&user))
+						_, err := query.Query().Model(&User{}).Where("id", user.ID).Update("name", "chunk_by_id_done")
+						s.NoError(err)
+						count++
+					}
+
+					return nil
+				})
+				s.NoError(err)
+				s.Equal(5, count)
+			})
 		})
 	}
 }
@@ -2212,6 +2388,39 @@ func (s *QueryTestSuite) TestExec() {
 			res, err = query.Query().Exec(fmt.Sprintf("DELETE FROM users where id = %d", user.ID))
 			s.Equal(int64(1), res.RowsAffected)
 			s.Nil(err)
+		})
+	}
+}
+
+func (s *QueryTestSuite) TestEach() {
+	for driver, query := range s.queries {
+		s.Run(driver, func() {
+			s.createChunkUsers(query, "each_user", 3)
+			users := query.Query().Model(&User{}).Where("name", "each_user").OrderBy("id")
+
+			s.Run("iterates all rows", func() {
+				var avatars []string
+				err := users.Each(func(row db.Row) error {
+					var user User
+					s.NoError(row.Scan(&user))
+					avatars = append(avatars, user.Avatar)
+
+					return nil
+				})
+				s.NoError(err)
+				s.Equal([]string{"1", "2", "3"}, avatars)
+			})
+
+			s.Run("stops when the callback returns an error", func() {
+				var count int
+				err := users.Each(func(row db.Row) error {
+					count++
+
+					return assert.AnError
+				})
+				s.Equal(assert.AnError, err)
+				s.Equal(1, count)
+			})
 		})
 	}
 }
@@ -6269,4 +6478,33 @@ func Benchmark_Orm(b *testing.B) {
 			b.Error(err)
 		}
 	}
+}
+
+// createChunkUsers creates users with the avatars "1" to count, each one with a book.
+func (s *QueryTestSuite) createChunkUsers(query *TestQuery, name string, count int) {
+	for i := range count {
+		s.NoError(query.Query().Select(orm.Associations).Create(&User{
+			Name: name, Avatar: strconv.Itoa(i + 1), Books: []*Book{{Name: name}},
+		}))
+	}
+}
+
+// chunkAvatars runs a chunk method and returns the avatars of each chunk.
+func chunkAvatars(chunk func(size uint64, callback func(rows []db.Row) error) error, size uint64) ([][]string, error) {
+	var chunks [][]string
+	err := chunk(size, func(rows []db.Row) error {
+		var avatars []string
+		for _, row := range rows {
+			var user User
+			if err := row.Scan(&user); err != nil {
+				return err
+			}
+			avatars = append(avatars, user.Avatar)
+		}
+		chunks = append(chunks, avatars)
+
+		return nil
+	})
+
+	return chunks, err
 }
