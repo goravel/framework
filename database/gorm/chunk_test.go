@@ -118,6 +118,18 @@ func TestChunk(t *testing.T) {
 			},
 		},
 		{
+			name:  "ChunkByID groups a raw OR condition",
+			pages: [][]any{{1, 2}},
+			run: func(query contractsorm.Query, callback func(rows []contractsdb.Row) error) error {
+				return query.Where("a = ? OR b = ?", 1, 2).ChunkByID(2, callback)
+			},
+			expectedSizes: []int{2},
+			expectedQueries: []string{
+				"SELECT * FROM `users` WHERE a = ? OR b = ? ORDER BY `id` LIMIT ? [1 2 2]",
+				"SELECT * FROM `users` WHERE (a = ? OR b = ?) AND `id` > ? ORDER BY `id` LIMIT ? [1 2 2 2]",
+			},
+		},
+		{
 			name:  "ChunkByID applies the offset to the first chunk only",
 			pages: [][]any{{2, 3}, {4}},
 			run: func(query contractsorm.Query, callback func(rows []contractsdb.Row) error) error {
@@ -193,6 +205,9 @@ func TestChunkErrors(t *testing.T) {
 		},
 		"ChunkByID": func(query contractsorm.Query, callback func(rows []contractsdb.Row) error) error {
 			return query.ChunkByID(2, callback)
+		},
+		"ChunkByIDDesc": func(query contractsorm.Query, callback func(rows []contractsdb.Row) error) error {
+			return query.ChunkByIDDesc(2, callback)
 		},
 	}
 

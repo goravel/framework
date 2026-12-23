@@ -1442,6 +1442,18 @@ func (r *Query) chunkByID(size uint64, callback func(rows []db.Row) error, desc 
 	base.conditions.InRandomOrder = nil
 	query := base.OrderBy(name, direction)
 
+	// Group the conditions, otherwise a raw "a OR b" followed by "AND id > ?" matches the rows of the previous
+	// chunks again.
+	where, err := r.buildWheres(r.conditions.Where)
+	if err != nil {
+		return err
+	}
+	if where != nil {
+		base.conditions.Where = []contractsdriver.Where{{Query: sq.And{where}}}
+	}
+	// The offset only applies to the first chunk, the next ones start after the last value.
+	base.conditions.Offset = nil
+
 	fetched := uint64(0)
 	for {
 		limit := size
@@ -1480,10 +1492,7 @@ func (r *Query) chunkByID(size uint64, callback func(rows []db.Row) error, desc 
 
 		fetched += limit
 
-		// The offset only applies to the first chunk, the next ones start after the last value.
-		next := base.clone()
-		next.conditions.Offset = nil
-		query = next.Where(name+" "+operator+" ?", lastID).OrderBy(name, direction)
+		query = base.Where(name+" "+operator+" ?", lastID).OrderBy(name, direction)
 	}
 }
 

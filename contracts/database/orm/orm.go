@@ -88,10 +88,10 @@ type Query interface {
 	DoesntHave(relation string) Query
 	// Driver gets the driver for the query.
 	Driver() string
-	// Exec executes raw sql
-	Exec(sql string, values ...any) (*db.Result, error)
 	// Each executes the query and passes each row to the callback.
 	Each(callback func(row db.Row) error) error
+	// Exec executes raw sql
+	Exec(sql string, values ...any) (*db.Result, error)
 	// Exists returns true if matching records exist; otherwise, it returns false.
 	Exists() (bool, error)
 	// Find finds records that match given conditions. A single string cond is bound to the primary key when the

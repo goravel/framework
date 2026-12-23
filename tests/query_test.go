@@ -721,9 +721,14 @@ func (s *QueryTestSuite) TestChunkByID() {
 			})
 
 			s.Run("custom column", func() {
-				chunks, err := chunkAvatars(chunkByIDDesc(users, "avatar"), 2)
+				// The avatars are not in the order of the ids.
+				for _, avatar := range []string{"a", "c", "b"} {
+					s.NoError(query.Query().Create(&User{Name: "chunk_by_avatar_user", Avatar: avatar}))
+				}
+				avatarUsers := query.Query().Model(&User{}).Where("name", "chunk_by_avatar_user")
+				chunks, err := chunkAvatars(chunkByIDDesc(avatarUsers, "avatar"), 2)
 				s.NoError(err)
-				s.Equal([][]string{{"5", "4"}, {"3", "2"}, {"1"}}, chunks)
+				s.Equal([][]string{{"c", "b"}, {"a"}}, chunks)
 			})
 
 			s.Run("table qualified column", func() {
@@ -735,6 +740,13 @@ func (s *QueryTestSuite) TestChunkByID() {
 			s.Run("groups or conditions", func() {
 				orUsers := query.Query().Model(&User{}).Where("avatar", "1").OrWhere("name", "chunk_by_id_user")
 				chunks, err := chunkAvatars(chunkByID(orUsers), 2)
+				s.NoError(err)
+				s.Equal([][]string{{"1", "2"}, {"3", "4"}, {"5"}}, chunks)
+			})
+
+			s.Run("groups a raw or condition", func() {
+				orUsers := query.Query().Model(&User{}).Where("avatar = ? OR name = ?", "none", "chunk_by_id_user")
+				chunks, err := chunkAvatars(chunkByID(orUsers.Limit(10)), 2)
 				s.NoError(err)
 				s.Equal([][]string{{"1", "2"}, {"3", "4"}, {"5"}}, chunks)
 			})

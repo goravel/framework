@@ -53,6 +53,18 @@ func TestChunkByID(t *testing.T) {
 			expectedSizes: []int{2},
 			expectedQueries: []string{
 				"SELECT * FROM users WHERE (a = ? OR b = ?) ORDER BY id ASC LIMIT 2 [1 2]",
+				"SELECT * FROM users WHERE (((a = ? OR b = ?)) AND id > ?) ORDER BY id ASC LIMIT 2 [1 2 2]",
+			},
+		},
+		{
+			name:  "groups a raw OR condition",
+			pages: [][]any{{1, 2}},
+			run: func(query contractsdb.Query, callback func(rows []contractsdb.Row) error) error {
+				return query.Where("a = ? OR b = ?", 1, 2).ChunkByID(2, callback)
+			},
+			expectedSizes: []int{2},
+			expectedQueries: []string{
+				"SELECT * FROM users WHERE a = ? OR b = ? ORDER BY id ASC LIMIT 2 [1 2]",
 				"SELECT * FROM users WHERE ((a = ? OR b = ?) AND id > ?) ORDER BY id ASC LIMIT 2 [1 2 2]",
 			},
 		},

@@ -2064,6 +2064,19 @@ func (r *Query) creating(dest any) error {
 	return r.event(contractsorm.EventCreating, r.conditions.model, dest)
 }
 
+// cursorRows runs the query and returns all its rows.
+func (r *Query) cursorRows() ([]contractsdb.Row, error) {
+	var rows []contractsdb.Row
+	for row := range r.Cursor() {
+		if err := row.Err(); err != nil {
+			return nil, err
+		}
+		rows = append(rows, row)
+	}
+
+	return rows, nil
+}
+
 func (r *Query) event(event contractsorm.EventType, model, dest any) error {
 	if r.conditions.withoutEvents {
 		return nil
@@ -2106,19 +2119,6 @@ func (r *Query) event(event contractsorm.EventType, model, dest any) error {
 	}
 
 	return nil
-}
-
-// cursorRows runs the query and returns all its rows.
-func (r *Query) cursorRows() ([]contractsdb.Row, error) {
-	var rows []contractsdb.Row
-	for row := range r.Cursor() {
-		if err := row.Err(); err != nil {
-			return nil, err
-		}
-		rows = append(rows, row)
-	}
-
-	return rows, nil
 }
 
 func (r *Query) deleting(dest any) error {

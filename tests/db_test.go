@@ -133,10 +133,11 @@ func (s *DBTestSuite) TestChunk() {
 func (s *DBTestSuite) TestChunkByID() {
 	for driver, query := range s.queries {
 		s.Run(driver, func() {
+			// The names are not in the order of the ids, so the custom column test can tell them apart.
 			_, err := query.DB().Table("products").Insert([]Product{
 				{Name: "chunk_by_id_product1"},
-				{Name: "chunk_by_id_product2"},
 				{Name: "chunk_by_id_product3"},
+				{Name: "chunk_by_id_product2"},
 			})
 			s.NoError(err)
 
@@ -161,25 +162,31 @@ func (s *DBTestSuite) TestChunkByID() {
 			s.Run("ascending", func() {
 				chunks, err := names(products.ChunkByID, 2)
 				s.NoError(err)
-				s.Equal([][]string{{"chunk_by_id_product1", "chunk_by_id_product2"}, {"chunk_by_id_product3"}}, chunks)
+				s.Equal([][]string{{"chunk_by_id_product1", "chunk_by_id_product3"}, {"chunk_by_id_product2"}}, chunks)
 			})
 
 			s.Run("descending", func() {
 				chunks, err := names(products.ChunkByIDDesc, 2)
 				s.NoError(err)
-				s.Equal([][]string{{"chunk_by_id_product3", "chunk_by_id_product2"}, {"chunk_by_id_product1"}}, chunks)
+				s.Equal([][]string{{"chunk_by_id_product2", "chunk_by_id_product3"}, {"chunk_by_id_product1"}}, chunks)
 			})
 
 			s.Run("respects offset and limit", func() {
 				chunks, err := names(products.Offset(1).Limit(2).ChunkByID, 1)
 				s.NoError(err)
-				s.Equal([][]string{{"chunk_by_id_product2"}, {"chunk_by_id_product3"}}, chunks)
+				s.Equal([][]string{{"chunk_by_id_product3"}, {"chunk_by_id_product2"}}, chunks)
+			})
+
+			s.Run("groups a raw or condition", func() {
+				chunks, err := names(products.Where("name = ? OR name LIKE ?", "chunk_by_id_product1", "chunk_by_id%").Limit(6).ChunkByID, 2)
+				s.NoError(err)
+				s.Equal([][]string{{"chunk_by_id_product1", "chunk_by_id_product3"}, {"chunk_by_id_product2"}}, chunks)
 			})
 
 			s.Run("ignores other orders and groups or conditions", func() {
 				chunks, err := names(products.Where("name", "chunk_by_id_product1").OrWhereLike("name", "chunk_by_id%").OrderByDesc("name").ChunkByID, 2)
 				s.NoError(err)
-				s.Equal([][]string{{"chunk_by_id_product1", "chunk_by_id_product2"}, {"chunk_by_id_product3"}}, chunks)
+				s.Equal([][]string{{"chunk_by_id_product1", "chunk_by_id_product3"}, {"chunk_by_id_product2"}}, chunks)
 			})
 
 			s.Run("custom column", func() {
