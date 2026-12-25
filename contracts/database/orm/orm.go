@@ -47,6 +47,15 @@ type Query interface {
 	Begin() (Query, error)
 	// BeginTransaction begins a new transaction
 	BeginTransaction() (Query, error)
+	// Chunk chunks the query into smaller chunks. Set an order to get the chunks in a stable order, and use
+	// ChunkByID instead if the callback changes the rows that the query matches.
+	Chunk(size uint64, callback func(rows []db.Row) error) error
+	// ChunkByID chunks the query by comparing the column, "id" by default, with its last value instead of using
+	// an offset, so the callback can safely update or delete the rows it receives. The column must be unique and
+	// selected. The results are always ordered by the column, any other order is ignored.
+	ChunkByID(size uint64, callback func(rows []db.Row) error, column ...string) error
+	// ChunkByIDDesc is the same as ChunkByID, but in descending order.
+	ChunkByIDDesc(size uint64, callback func(rows []db.Row) error, column ...string) error
 	// Commit commits the changes in a transaction.
 	Commit() error
 	// Context gets the context used by the query.
@@ -79,6 +88,8 @@ type Query interface {
 	DoesntHave(relation string) Query
 	// Driver gets the driver for the query.
 	Driver() string
+	// Each executes the query and passes each row to the callback.
+	Each(callback func(row db.Row) error) error
 	// Exec executes raw sql
 	Exec(sql string, values ...any) (*db.Result, error)
 	// Exists returns true if matching records exist; otherwise, it returns false.

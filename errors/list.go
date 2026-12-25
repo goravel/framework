@@ -110,6 +110,7 @@ var (
 	CryptMissingValueKey     = New("decrypt payload error: missing value key")
 
 	DatabaseConfigNotFound              = New("not found database configuration")
+	DatabaseChunkColumnNotFound         = New("the column %s is missing or null in the result, ChunkByID and ChunkByIDDesc need its value to fetch the next chunk")
 	DatabaseCountDistinctWithoutColumns = New("cannot use Count with Distinct without specifying columns")
 	DatabaseTableIsRequired             = New("table is required")
 	DatabaseForceIsRequiredInProduction = New("application in production use --force to run this command")
@@ -118,6 +119,7 @@ var (
 	DatabaseFailToRunSeeder             = New("fail to run seeder: %v")
 	DatabaseUnsupportedType             = New("unsupported type: %s, expected %s")
 	DatabaseInvalidArgumentNumber       = New("invalid argument number: %d, expected %s")
+	DatabaseInvalidChunkSize            = New("invalid chunk size: %d, must be greater than 0")
 	DatabaseInvalidPaginationLimit      = New("invalid pagination limit: %d, must be greater than 0")
 	DatabaseInvalidOrderByColumn        = New("invalid order by column: %s, expected a plain column name or a JSON selector, use OrderByRaw for an expression")
 	DatabaseInvalidOrderByDirection     = New("invalid order by direction: %s, expected ASC or DESC, use OrderByRaw for any other direction")

@@ -30,6 +30,23 @@ func IsPlainIdentifier(column string) bool {
 	return plainIdentifierRegex.MatchString(column)
 }
 
+// ColumnValue returns the value of the column in the row, or nil if the row doesn't have it. The column can be
+// qualified by a table, e.g. "users.id", while the keys of the row never are.
+func ColumnValue(row map[string]any, column string) any {
+	name := column[strings.LastIndex(column, ".")+1:]
+	if value, ok := row[name]; ok {
+		return value
+	}
+
+	for key, value := range row {
+		if strings.EqualFold(key, name) {
+			return value
+		}
+	}
+
+	return nil
+}
+
 // NormalizeOrderDirection returns the direction in upper case. An empty direction means ASC. Only ASC and
 // DESC are accepted; NULLS FIRST / NULLS LAST and any other direction must go through the raw order method.
 func NormalizeOrderDirection(direction string) (string, error) {

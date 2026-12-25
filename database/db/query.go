@@ -84,6 +84,14 @@ func (r *Query) Chunk(size uint64, callback func(rows []db.Row) error) error {
 	return nil
 }
 
+func (r *Query) ChunkByID(size uint64, callback func(rows []db.Row) error, column ...string) error {
+	return r.chunkByID(size, callback, false, column...)
+}
+
+func (r *Query) ChunkByIDDesc(size uint64, callback func(rows []db.Row) error, column ...string) error {
+	return r.chunkByID(size, callback, true, column...)
+}
+
 func (r *Query) Count() (int64, error) {
 	if err := buildSelectForCount(r); err != nil {
 		return 0, err
@@ -1412,6 +1420,80 @@ func (r *Query) buildWheres(wheres []contractsdriver.Where) (sq.Sqlizer, error) 
 	}
 
 	return sq.And(sqlizers), nil
+}
+
+// chunkByID fetches each chunk by comparing the column with its value in the last row of the previous chunk.
+func (r *Query) chunkByID(size uint64, callback func(rows []db.Row) error, desc bool, column ...string) error {
+	if size == 0 {
+		return errors.DatabaseInvalidChunkSize.Args(size)
+	}
+
+	name, operator, direction := "id", ">", "ASC"
+	if len(column) > 0 {
+		name = column[0]
+	}
+	if desc {
+		operator, direction = "<", "DESC"
+	}
+
+	// The last row only has the last value of the column when nothing else is sorted first.
+	base := r.clone()
+	base.conditions.OrderBy = nil
+	base.conditions.InRandomOrder = nil
+	query := base.OrderBy(name, direction)
+
+	// Group the conditions, otherwise a raw "a OR b" followed by "AND id > ?" matches the rows of the previous
+	// chunks again.
+	where, err := r.buildWheres(r.conditions.Where)
+	if err != nil {
+		return err
+	}
+	if where != nil {
+		base.conditions.Where = []contractsdriver.Where{{Query: sq.And{where}}}
+	}
+	// The offset only applies to the first chunk, the next ones start after the last value.
+	base.conditions.Offset = nil
+
+	fetched := uint64(0)
+	for {
+		limit := size
+		if r.conditions.Limit != nil {
+			limit = min(size, *r.conditions.Limit-fetched)
+		}
+		if limit == 0 {
+			return nil
+		}
+
+		var rows []db.Row
+		for row := range query.Limit(limit).Cursor() {
+			if err := row.Err(); err != nil {
+				return err
+			}
+			rows = append(rows, row)
+		}
+
+		if len(rows) == 0 {
+			return nil
+		}
+
+		lastID := utils.ColumnValue(rows[len(rows)-1].(*Row).row, name)
+
+		if err := callback(rows); err != nil {
+			return err
+		}
+
+		if uint64(len(rows)) < limit {
+			return nil
+		}
+
+		if lastID == nil {
+			return errors.DatabaseChunkColumnNotFound.Args(name)
+		}
+
+		fetched += limit
+
+		query = base.Where(name+" "+operator+" ?", lastID).OrderBy(name, direction)
+	}
 }
 
 func (r *Query) clone() *Query {
