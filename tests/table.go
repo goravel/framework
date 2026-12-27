@@ -29,6 +29,7 @@ const (
 	TestTableUuidMorphableEntities
 	TestTableUlidMorphableEntities
 	TestTableNodes
+	TestTableJobs
 )
 
 type testTables struct {
@@ -63,6 +64,7 @@ func (r *testTables) All() map[TestTable]func() ([]string, error) {
 		TestTableUuidMorphableEntities: r.uuidMorphableEntities,
 		TestTableUlidMorphableEntities: r.ulidMorphableEntities,
 		TestTableNodes:                 r.nodes,
+		TestTableJobs:                  r.jobs,
 	}
 }
 
@@ -528,4 +530,28 @@ func (r *testTables) dropSql(table string) ([]string, error) {
 	blueprint.DropIfExists()
 
 	return blueprint.ToSql(r.grammar)
+}
+
+func (r *testTables) jobs() ([]string, error) {
+	dropSql, err := r.dropSql("jobs")
+	if err != nil {
+		return nil, err
+	}
+
+	blueprint := schema.NewBlueprint(nil, "", "jobs")
+	blueprint.Create()
+	blueprint.ID()
+	blueprint.String("queue")
+	blueprint.LongText("payload")
+	blueprint.UnsignedTinyInteger("attempts").Default(0)
+	blueprint.DateTimeTz("reserved_at", 3).Nullable()
+	blueprint.DateTimeTz("available_at", 3)
+	blueprint.DateTimeTz("created_at", 3).UseCurrent()
+
+	createSql, err := blueprint.ToSql(r.grammar)
+	if err != nil {
+		return nil, err
+	}
+
+	return append(dropSql, createSql...), nil
 }
