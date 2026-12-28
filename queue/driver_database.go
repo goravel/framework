@@ -130,5 +130,5 @@ func (r *Database) isAvailable(query contractsdb.Query) contractsdb.Query {
 // retry_after must exceed the maximum job runtime to avoid double-processing
 // long-running jobs (same contract as Laravel).
 func (r *Database) isReservedButExpired(query contractsdb.Query) contractsdb.Query {
-	return query.Where("reserved_at", "<=", carbon.Now().SubSeconds(r.retryAfter))
+	return query.Where("reserved_at <= ?", carbon.Now().SubSeconds(r.retryAfter))
 }
