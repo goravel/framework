@@ -313,7 +313,7 @@ func (s *DatabaseTestSuite) TestIsReservedButExpired() {
 
 	s.database.retryAfter = 60
 	mockQuery := mocksdb.NewQuery(s.T())
-	mockQuery.EXPECT().Where("reserved_at", "<=", carbon.Now().SubSeconds(60)).Return(mockQuery).Once()
+	mockQuery.EXPECT().Where("reserved_at <= ?", carbon.Now().SubSeconds(60)).Return(mockQuery).Once()
 
 	result := s.database.isReservedButExpired(mockQuery)
 
