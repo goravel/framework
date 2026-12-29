@@ -34,8 +34,11 @@ type Application struct {
 	clientStatsHandlerGroups     map[string][]stats.Handler
 
 	// Mutex protects the clients map
-	mu      sync.RWMutex
-	clients map[string]*grpc.ClientConn
+	mu sync.RWMutex
+	// serverMu guards server and the server options (credentials, interceptors, stats handlers),
+	// which Server() reads while Shutdown and the registration methods run on other goroutines.
+	serverMu sync.Mutex
+	clients  map[string]*grpc.ClientConn
 }
 
 func NewApplication(config config.Config) *Application {
@@ -161,6 +164,9 @@ func (r *Application) Run(host ...string) error {
 }
 
 func (r *Application) Server() *grpc.Server {
+	r.serverMu.Lock()
+	defer r.serverMu.Unlock()
+
 	if r.server != nil {
 		return r.server
 	}
@@ -187,11 +193,15 @@ func (r *Application) Server() *grpc.Server {
 }
 
 func (r *Application) Shutdown(force ...bool) error {
-	if r.server != nil {
+	r.serverMu.Lock()
+	server := r.server
+	r.serverMu.Unlock()
+
+	if server != nil {
 		if len(force) > 0 && force[0] {
-			r.server.Stop()
+			server.Stop()
 		} else {
-			r.server.GracefulStop()
+			server.GracefulStop()
 		}
 	}
 
@@ -209,6 +219,9 @@ func (r *Application) Shutdown(force ...bool) error {
 }
 
 func (r *Application) UnaryServerInterceptors(unaryServerInterceptors []grpc.UnaryServerInterceptor) {
+	r.serverMu.Lock()
+	defer r.serverMu.Unlock()
+
 	if r.server != nil {
 		color.Warningln("[GRPC] Server already initialized; unary server interceptor registration ignored.")
 		return
@@ -217,6 +230,9 @@ func (r *Application) UnaryServerInterceptors(unaryServerInterceptors []grpc.Una
 }
 
 func (r *Application) ServerCredentials(creds credentials.TransportCredentials) {
+	r.serverMu.Lock()
+	defer r.serverMu.Unlock()
+
 	if r.server != nil {
 		color.Warningln("[GRPC] Server already initialized; server credentials registration ignored.")
 		return
@@ -225,6 +241,9 @@ func (r *Application) ServerCredentials(creds credentials.TransportCredentials) 
 }
 
 func (r *Application) ServerStatsHandlers(handlers []stats.Handler) {
+	r.serverMu.Lock()
+	defer r.serverMu.Unlock()
+
 	if r.server != nil {
 		color.Warningln("[GRPC] Server already initialized; server stats handler registration ignored.")
 		return
