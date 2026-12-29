@@ -530,6 +530,73 @@ func expandWildcardFields[T any](fields map[string]T, dataKeys []string, keepUnm
 	return expanded
 }
 
+// expandRuleFields expands wildcard rules against the data. Unlike expandWildcardFields it
+// also covers the elements that lack the field, so "items.*.a" applies to every item, and
+// it points the "*" of rule parameters at the element being validated.
+func expandRuleFields(rules map[string][]ParsedRule, dataKeys []string) map[string][]ParsedRule {
+	expanded := make(map[string][]ParsedRule, len(rules))
+
+	for field, fieldRules := range rules {
+		if !strings.Contains(field, "*") {
+			expanded[field] = fieldRules
+			continue
+		}
+
+		// Match the data up to the last "*", then append the rest, present or not.
+		parent, rest := field, ""
+		if i := strings.LastIndex(field, "*."); i != -1 {
+			parent, rest = field[:i+1], field[i+1:]
+		}
+
+		re, err := compilePattern(wildcardPattern(parent))
+		if err != nil {
+			expanded[field] = fieldRules
+			continue
+		}
+
+		matched := false
+		for _, key := range dataKeys {
+			if re.MatchString(key) {
+				expanded[key+rest] = resolveWildcardParameters(fieldRules, field, key+rest)
+				matched = true
+			}
+		}
+
+		if !matched {
+			expanded[field] = fieldRules
+		}
+	}
+
+	return expanded
+}
+
+// resolveWildcardParameters turns "items.*.b" into "items.0.b" while validating
+// "items.0.a". Only the path shared with the field is resolved: a "*" found elsewhere
+// may be a literal value, such as a regular expression.
+func resolveWildcardParameters(rules []ParsedRule, field, key string) []ParsedRule {
+	fieldSegments, keySegments := strings.Split(field, "."), strings.Split(key, ".")
+	resolved := slices.Clone(rules)
+
+	for i := range resolved {
+		parameters := slices.Clone(resolved[i].Parameters)
+		for j, parameter := range parameters {
+			segments := strings.Split(parameter, ".")
+			if len(segments) < 2 {
+				continue
+			}
+			for k := 0; k < len(segments) && k < len(fieldSegments) && segments[k] == fieldSegments[k]; k++ {
+				if segments[k] == "*" {
+					segments[k] = keySegments[k]
+				}
+			}
+			parameters[j] = strings.Join(segments, ".")
+		}
+		resolved[i].Parameters = parameters
+	}
+
+	return resolved
+}
+
 // urlValuesToMap converts url.Values to map[string]any, unwrapping single-element slices.
 func urlValuesToMap(values url.Values) map[string]any {
 	result := make(map[string]any, len(values))
