@@ -50,44 +50,51 @@ func (r *Database) Driver() string {
 	return contractsqueue.DriverDatabase
 }
 
-// Pop reserves the next available job of the queue. Workers are serialized
-// by the row lock (FOR UPDATE) taken inside the transaction, so no cache lock
-// is needed.
+// Pop reserves the next available job of the queue by claiming it with a
+// conditional primary-key update. A lost claim retries with a fresh select.
 func (r *Database) Pop(queue string) (contractsqueue.ReservedJob, error) {
-	var job models.Job
+	for {
+		var job models.Job
+		claimed := false
 
-	if err := r.db.Transaction(func(tx contractsdb.Tx) error {
-		if err := tx.Table(r.jobsTable).LockForUpdate().Where("queue", queue).Where(func(q contractsdb.Query) contractsdb.Query {
-			return q.Where(func(q1 contractsdb.Query) contractsdb.Query {
-				return r.isAvailable(q1)
-			}).OrWhere(func(q1 contractsdb.Query) contractsdb.Query {
-				return r.isReservedButExpired(q1)
+		if err := r.db.Transaction(func(tx contractsdb.Tx) error {
+			if err := tx.Table(r.jobsTable).Where("queue", queue).Where(func(q contractsdb.Query) contractsdb.Query {
+				return q.Where(func(q1 contractsdb.Query) contractsdb.Query {
+					return r.isAvailable(q1)
+				}).OrWhere(func(q1 contractsdb.Query) contractsdb.Query {
+					return r.isReservedButExpired(q1)
+				})
+			}).OrderBy("id").First(&job); err != nil {
+				return err
+			}
+
+			if job.ID == 0 {
+				return errors.QueueDriverNoJobFound.Args(queue)
+			}
+
+			attempts := job.Attempts
+			job.Increment()
+			reservedAt := job.Touch()
+
+			result, err := tx.Table(r.jobsTable).Where("id", job.ID).Where("attempts", attempts).Update(map[string]any{
+				"attempts":    job.Attempts,
+				"reserved_at": reservedAt,
 			})
-		}).OrderBy("id").First(&job); err != nil {
-			return err
+			if err != nil {
+				return errors.QueueFailedToReserveJob.Args(job, err)
+			}
+
+			claimed = result.RowsAffected > 0
+
+			return nil
+		}); err != nil {
+			return nil, err
 		}
 
-		if job.ID == 0 {
-			return errors.QueueDriverNoJobFound.Args(queue)
+		if claimed {
+			return NewDatabaseReservedJob(&job, r.db, r.jobStorer, r.json, r.jobsTable)
 		}
-
-		job.Increment()
-		job.Touch()
-
-		_, err := tx.Table(r.jobsTable).Where("id", job.ID).Update(map[string]any{
-			"attempts":    job.Attempts,
-			"reserved_at": job.ReservedAt,
-		})
-		if err != nil {
-			return errors.QueueFailedToReserveJob.Args(job, err)
-		}
-
-		return nil
-	}); err != nil {
-		return nil, err
 	}
-
-	return NewDatabaseReservedJob(&job, r.db, r.jobStorer, r.json, r.jobsTable)
 }
 
 func (r *Database) Push(task contractsqueue.Task, queue string) error {

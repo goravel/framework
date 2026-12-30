@@ -112,6 +112,62 @@ func (s *DatabaseTestSuite) TestPop() {
 	carbon.SetTestNow(carbon.Now())
 	defer carbon.ClearTestNow()
 
+	reservedAt := carbon.NewDateTime(carbon.Now())
+
+	expectTask := func() {
+		var task utils.Task
+		s.mockJson.EXPECT().UnmarshalString(payload, &task).
+			Run(func(_ string, taskPtr any) {
+				*taskPtr.(*utils.Task) = utils.Task{
+					UUID: "test",
+					Job: utils.Job{
+						Signature: testJobOne.Signature(),
+					},
+				}
+			}).Return(nil).Once()
+		s.mockJobStorer.EXPECT().Get(testJobOne.Signature()).Return(testJobOne, nil).Once()
+	}
+
+	expectTransaction := func(mockTx *mocksdb.Tx) {
+		s.mockDB.EXPECT().Transaction(mock.Anything).RunAndReturn(func(txFunc func(contractsdb.Tx) error) error {
+			return txFunc(mockTx)
+		}).Once()
+	}
+
+	expectTransactionRetries := func(mockTx1, mockTx2 *mocksdb.Tx) {
+		calls := 0
+		s.mockDB.EXPECT().Transaction(mock.Anything).RunAndReturn(func(txFunc func(contractsdb.Tx) error) error {
+			calls++
+			if calls == 1 {
+				return txFunc(mockTx1)
+			}
+			return txFunc(mockTx2)
+		}).Twice()
+	}
+
+	expectSelect := func(mockQuery *mocksdb.Query, job *models.Job, selected models.Job) {
+		mockQuery.EXPECT().Where("queue", queue).Return(mockQuery).Once()
+		mockQuery.EXPECT().Where(mock.Anything).Return(mockQuery).Once()
+		mockQuery.EXPECT().OrderBy("id").Return(mockQuery).Once()
+		mockQuery.EXPECT().First(job).Run(func(dest any) {
+			*dest.(*models.Job) = selected
+		}).Return(nil).Once()
+	}
+
+	wantReservedJob := func(job *models.Job) *DatabaseReservedJob {
+		return &DatabaseReservedJob{
+			db:        s.mockDB,
+			job:       job,
+			jobsTable: s.jobsTable,
+			task: contractsqueue.Task{
+				UUID: "test",
+				ChainJob: contractsqueue.ChainJob{
+					Job: testJobOne,
+				},
+			},
+		}
+	}
+
 	tests := []struct {
 		name            string
 		setup           func()
@@ -121,76 +177,182 @@ func (s *DatabaseTestSuite) TestPop() {
 		{
 			name: "happy path",
 			setup: func() {
-
 				mockTx := mocksdb.NewTx(s.T())
 				mockQuery := mocksdb.NewQuery(s.T())
 
-				s.mockDB.EXPECT().Transaction(mock.Anything).Run(func(txFunc func(tx contractsdb.Tx) error) {
-					s.NoError(txFunc(mockTx))
-				}).Return(nil).Once()
+				expectTransaction(mockTx)
 
-				mockTx.EXPECT().Table(s.jobsTable).Return(mockQuery).Once()
-				mockQuery.EXPECT().LockForUpdate().Return(mockQuery).Once()
-				mockQuery.EXPECT().Where("queue", queue).Return(mockQuery).Once()
-				mockQuery.EXPECT().Where(mock.Anything).Return(mockQuery).Once()
-				mockQuery.EXPECT().OrderBy("id").Return(mockQuery).Once()
+				mockTx.EXPECT().Table(s.jobsTable).Return(mockQuery).Twice()
 
 				var job models.Job
-				wantJob := models.Job{
-					ID:       1,
-					Queue:    queue,
-					Payload:  payload,
-					Attempts: 0,
-				}
-				mockQuery.EXPECT().First(&job).
-					Run(func(dest any) {
-						*dest.(*models.Job) = wantJob
-					}).Return(nil).Once()
+				expectSelect(mockQuery, &job, models.Job{
+					ID:      1,
+					Queue:   queue,
+					Payload: payload,
+				})
 
-				mockTx.EXPECT().Table(s.jobsTable).Return(mockQuery).Once()
 				mockQuery.EXPECT().Where("id", uint(1)).Return(mockQuery).Once()
+				mockQuery.EXPECT().Where("attempts", 0).Return(mockQuery).Once()
 				mockQuery.EXPECT().Update(map[string]any{
 					"attempts":    1,
-					"reserved_at": carbon.NewDateTime(carbon.Now()),
-				}).Return(nil, nil).Once()
+					"reserved_at": reservedAt,
+				}).Return(&contractsdb.Result{RowsAffected: 1}, nil).Once()
 
-				var task utils.Task
-				s.mockJson.EXPECT().UnmarshalString(payload, &task).
-					Run(func(_ string, taskPtr any) {
-						*taskPtr.(*utils.Task) = utils.Task{
-							UUID: "test",
-							Job: utils.Job{
-								Signature: testJobOne.Signature(),
-							},
-						}
-					}).Return(nil).Once()
-				s.mockJobStorer.EXPECT().Get(testJobOne.Signature()).Return(testJobOne, nil).Once()
+				expectTask()
 			},
-			wantReservedJob: &DatabaseReservedJob{
-				db: s.mockDB,
-				job: &models.Job{
-					ID:         1,
-					Queue:      queue,
-					Payload:    payload,
-					Attempts:   1,
-					ReservedAt: carbon.NewDateTime(carbon.Now()),
-				},
-				jobsTable: s.jobsTable,
-				task: contractsqueue.Task{
-					UUID: "test",
-					ChainJob: contractsqueue.ChainJob{
-						Job: testJobOne,
-					},
-				},
+			wantReservedJob: wantReservedJob(&models.Job{
+				ID:         1,
+				Queue:      queue,
+				Payload:    payload,
+				Attempts:   1,
+				ReservedAt: reservedAt,
+			}),
+			wantError: nil,
+		},
+		{
+			name: "claim contention retries and claims another job",
+			setup: func() {
+				mockTx1 := mocksdb.NewTx(s.T())
+				mockQuery1 := mocksdb.NewQuery(s.T())
+				mockTx2 := mocksdb.NewTx(s.T())
+				mockQuery2 := mocksdb.NewQuery(s.T())
+
+				expectTransactionRetries(mockTx1, mockTx2)
+
+				mockTx1.EXPECT().Table(s.jobsTable).Return(mockQuery1).Twice()
+				var job1 models.Job
+				expectSelect(mockQuery1, &job1, models.Job{
+					ID:      1,
+					Queue:   queue,
+					Payload: payload,
+				})
+				mockQuery1.EXPECT().Where("id", uint(1)).Return(mockQuery1).Once()
+				mockQuery1.EXPECT().Where("attempts", 0).Return(mockQuery1).Once()
+				mockQuery1.EXPECT().Update(map[string]any{
+					"attempts":    1,
+					"reserved_at": reservedAt,
+				}).Return(&contractsdb.Result{RowsAffected: 0}, nil).Once()
+
+				mockTx2.EXPECT().Table(s.jobsTable).Return(mockQuery2).Twice()
+				var job2 models.Job
+				expectSelect(mockQuery2, &job2, models.Job{
+					ID:       2,
+					Queue:    queue,
+					Payload:  payload,
+					Attempts: 1,
+				})
+				mockQuery2.EXPECT().Where("id", uint(2)).Return(mockQuery2).Once()
+				mockQuery2.EXPECT().Where("attempts", 1).Return(mockQuery2).Once()
+				mockQuery2.EXPECT().Update(map[string]any{
+					"attempts":    2,
+					"reserved_at": reservedAt,
+				}).Return(&contractsdb.Result{RowsAffected: 1}, nil).Once()
+
+				expectTask()
 			},
+			wantReservedJob: wantReservedJob(&models.Job{
+				ID:         2,
+				Queue:      queue,
+				Payload:    payload,
+				Attempts:   2,
+				ReservedAt: reservedAt,
+			}),
 			wantError: nil,
 		},
 		{
 			name: "no job found",
 			setup: func() {
-				s.mockDB.EXPECT().Transaction(mock.Anything).Return(errors.QueueDriverNoJobFound.Args(queue)).Once()
+				mockTx := mocksdb.NewTx(s.T())
+				mockQuery := mocksdb.NewQuery(s.T())
+
+				expectTransaction(mockTx)
+
+				mockTx.EXPECT().Table(s.jobsTable).Return(mockQuery).Once()
+
+				var job models.Job
+				expectSelect(mockQuery, &job, models.Job{})
 			},
 			wantError: errors.QueueDriverNoJobFound.Args(queue),
+		},
+		{
+			name: "lost race followed by empty select does not claim stale row",
+			setup: func() {
+				mockTx1 := mocksdb.NewTx(s.T())
+				mockQuery1 := mocksdb.NewQuery(s.T())
+				mockTx2 := mocksdb.NewTx(s.T())
+				mockQuery2 := mocksdb.NewQuery(s.T())
+
+				expectTransactionRetries(mockTx1, mockTx2)
+
+				mockTx1.EXPECT().Table(s.jobsTable).Return(mockQuery1).Twice()
+				var job1 models.Job
+				expectSelect(mockQuery1, &job1, models.Job{
+					ID:      1,
+					Queue:   queue,
+					Payload: payload,
+				})
+				mockQuery1.EXPECT().Where("id", uint(1)).Return(mockQuery1).Once()
+				mockQuery1.EXPECT().Where("attempts", 0).Return(mockQuery1).Once()
+				mockQuery1.EXPECT().Update(map[string]any{
+					"attempts":    1,
+					"reserved_at": reservedAt,
+				}).Return(&contractsdb.Result{RowsAffected: 0}, nil).Once()
+
+				mockTx2.EXPECT().Table(s.jobsTable).Return(mockQuery2).Once()
+				var job2 models.Job
+				expectSelect(mockQuery2, &job2, models.Job{})
+			},
+			wantError: errors.QueueDriverNoJobFound.Args(queue),
+		},
+		{
+			name: "select returns database error",
+			setup: func() {
+				mockTx := mocksdb.NewTx(s.T())
+				mockQuery := mocksdb.NewQuery(s.T())
+
+				expectTransaction(mockTx)
+
+				mockTx.EXPECT().Table(s.jobsTable).Return(mockQuery).Once()
+				mockQuery.EXPECT().Where("queue", queue).Return(mockQuery).Once()
+				mockQuery.EXPECT().Where(mock.Anything).Return(mockQuery).Once()
+				mockQuery.EXPECT().OrderBy("id").Return(mockQuery).Once()
+
+				var job models.Job
+				mockQuery.EXPECT().First(&job).Return(assert.AnError).Once()
+			},
+			wantError: assert.AnError,
+		},
+		{
+			name: "claim update returns error",
+			setup: func() {
+				mockTx := mocksdb.NewTx(s.T())
+				mockQuery := mocksdb.NewQuery(s.T())
+
+				expectTransaction(mockTx)
+
+				mockTx.EXPECT().Table(s.jobsTable).Return(mockQuery).Twice()
+
+				var job models.Job
+				expectSelect(mockQuery, &job, models.Job{
+					ID:      1,
+					Queue:   queue,
+					Payload: payload,
+				})
+
+				mockQuery.EXPECT().Where("id", uint(1)).Return(mockQuery).Once()
+				mockQuery.EXPECT().Where("attempts", 0).Return(mockQuery).Once()
+				mockQuery.EXPECT().Update(map[string]any{
+					"attempts":    1,
+					"reserved_at": reservedAt,
+				}).Return(nil, assert.AnError).Once()
+			},
+			wantError: errors.QueueFailedToReserveJob.Args(models.Job{
+				ID:         1,
+				Queue:      queue,
+				Payload:    payload,
+				Attempts:   1,
+				ReservedAt: reservedAt,
+			}, assert.AnError),
 		},
 	}
 
