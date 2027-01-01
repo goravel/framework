@@ -95,7 +95,7 @@ func (e *Engine) expandWildcardRules() map[string][]ParsedRule {
 	if e.expandedRules != nil {
 		return e.expandedRules
 	}
-	e.expandedRules = expandWildcardFields(e.rules, e.data.Keys(), true)
+	e.expandedRules = expandRuleFields(e.rules, e.data.Keys())
 	return e.expandedRules
 }
 

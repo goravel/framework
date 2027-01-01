@@ -1368,3 +1368,59 @@ func (receiver *DefaultFilter) Handle(ctx context.Context) any {
 		return val
 	}
 }
+
+func TestWildcardRulesApplyToEveryElement(t *testing.T) {
+	either := map[string]any{"items.*.a": "required_without:items.*.b", "items.*.b": "required_without:items.*.a"}
+
+	tests := []struct {
+		name    string
+		rules   map[string]any
+		items   []any
+		invalid []string
+	}{
+		{
+			name:    "required reaches the element lacking the field",
+			rules:   map[string]any{"items.*.a": "required"},
+			items:   []any{map[string]any{"a": "1"}, map[string]any{"b": "1"}},
+			invalid: []string{"items.1.a"},
+		},
+		{
+			name:  "optional rules ignore the element lacking the field",
+			rules: map[string]any{"items.*.a": "string"},
+			items: []any{map[string]any{"a": "1"}, map[string]any{}},
+		},
+		{
+			name:  "a single element satisfies its own parameter",
+			rules: either,
+			items: []any{map[string]any{"a": "1"}},
+		},
+		{
+			name:  "parameters refer to the same element",
+			rules: either,
+			items: []any{map[string]any{"a": "1"}, map[string]any{"b": "1"}},
+		},
+		{
+			name:    "another element does not satisfy the parameter",
+			rules:   either,
+			items:   []any{map[string]any{}, map[string]any{"a": "1", "b": "1"}},
+			invalid: []string{"items.0.a", "items.0.b"},
+		},
+		{
+			name:  "a pattern that is not a path is left alone",
+			rules: map[string]any{"items.*.a": "regex:^x.*$"},
+			items: []any{map[string]any{"a": "xyz"}},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			validator, err := NewValidation().Make(context.Background(), map[string]any{"items": test.items}, test.rules)
+			require.NoError(t, err)
+
+			require.Equal(t, len(test.invalid) > 0, validator.Fails())
+			for _, field := range test.invalid {
+				assert.True(t, validator.Errors().Has(field), field)
+			}
+		})
+	}
+}
